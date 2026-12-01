@@ -1,0 +1,232 @@
+{
+  "url": "http://127.0.0.1:4400/",
+  "errors": [],
+  "failed": [],
+  "desktop": {
+    "loadMs": 172,
+    "loaderMs": 1307,
+    "settledMs": 3010,
+    "vitals": {
+      "lcpMs": 164,
+      "lcpElement": "h1.fluid-wordmark__dom",
+      "cls": 0
+    },
+    "height": 10476,
+    "overflowX": false,
+    "offenders": [],
+    "h1": [
+      "RIZKY HERLY\n· Rizky Ananda Herly, Backend, database design &"
+    ],
+    "smallTargets": [],
+    "glHidden": [],
+    "title": "Rizky Ananda Herly | Information Systems & Backend",
+    "glOn": false,
+    "scrollFps": {
+      "fps": 60,
+      "worstFrameMs": 17
+    },
+    "nav": {
+      "href": "/about",
+      "scrollYAfter": 0,
+      "title": "About & Record | Rizky Ananda Herly"
+    },
+    "idleMotion": true,
+    "idleAt": "top"
+  },
+  "mobile": {
+    "throttled": true,
+    "loadMs": 2411,
+    "loaderMs": 2673,
+    "settledMs": 4561,
+    "vitals": {
+      "lcpMs": 804,
+      "lcpElement": "h1.fluid-wordmark__dom",
+      "cls": 0
+    },
+    "height": 15178,
+    "overflowX": false,
+    "offenders": [],
+    "h1": [
+      "RIZKY HERLY\n· Rizky Ananda Herly, Backend, database design &"
+    ],
+    "smallTargets": [],
+    "glHidden": [],
+    "title": "Rizky Ananda Herly | Information Systems & Backend",
+    "glOn": false,
+    "scrollFps": {
+      "fps": 60,
+      "worstFrameMs": 17
+    }
+  },
+  "files": [
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/d-00-firstpaint.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/d-01-hero.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/d-02-scroll.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/d-03-scroll.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/d-04-scroll.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/d-05-scroll.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/d-06-scroll.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/d-07-scroll.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/d-90-transition-a.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/d-90-transition-b.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/d-90-transition-c.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/d-91-after-nav.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/d-92-back.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/k-01-focus.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/k-02-focus.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/k-03-focus.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/k-04-focus.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/h-01-rest.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/h-01-hover.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/h-02-rest.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/h-02-hover.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/h-03-rest.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/h-03-hover.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/h-04-rest.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/h-04-hover.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/h-05-rest.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/h-05-hover.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/h-06-rest.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/h-06-hover.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/h-07-rest.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/h-07-hover.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/m-01-hero.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/m-02-scroll.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/m-03-scroll.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/m-04-scroll.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/m-05-scroll.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/m-06-scroll.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/r-01-hero.png",
+    "/Applications/XAMPP/xamppfiles/htdocs/Portfolio-fix/.shots/home/r-02-mid.png"
+  ],
+  "notes": [
+    "desktop FPS runs headless on a software GPU: treat it as a floor, not a measurement of real hardware",
+    "mobile runs at 4x CPU slowdown on slow 4G: mobile.vitals and mobile.scrollFps are the numbers that count",
+    "loadMs: ms from navigation to the load event, null if it had not fired after 30 s (desktop) or 60 s (phone); a heavy page takes long, while visitors see content at vitals.lcpMs. loaderMs: ms until the #loader ended, null when the page has none",
+    "settledMs: ms from navigation by which the first screen stopped changing, never before the fixed wait. null: still changing at the cap, either a long intro or continuous motion (a live shader, video); d-01-hero / m-01-hero tell which. reduced.moving: the screen was still changing 1.5 s after load with reduced motion on"
+  ],
+  "keyboard": {
+    "stops": [
+      "a \"Skip to content\"",
+      "a \"herky. Rizky Ananda Herly\"",
+      "a \"Work\"",
+      "a \"Pitch\"",
+      "a \"MotionLab\"",
+      "a \"Record\"",
+      "a \"About\"",
+      "a \"EN / ID\"",
+      "button \"Jump ⌘K\"",
+      "a \"Selected work ↓\"",
+      "button \"Quick jump (⌘K)\"",
+      "button \"Work & practicum (3)\""
+    ],
+    "skipLinkFirst": true,
+    "noVisibleFocus": [],
+    "invisibleFocus": [],
+    "stuck": false
+  },
+  "hover": {
+    "targets": [
+      {
+        "shot": "h-01",
+        "label": "button \"rizkyherly14@gmail.com Click email to co\"",
+        "interactive": true,
+        "primary": true,
+        "react": "moves",
+        "changed": [
+          "color",
+          "borderColor",
+          "textDecorationColor",
+          "transform",
+          "follower"
+        ]
+      },
+      {
+        "shot": "h-02",
+        "label": "button \"Quick jump (⌘K)\"",
+        "interactive": true,
+        "primary": true,
+        "react": "moves",
+        "changed": [
+          "color",
+          "borderColor",
+          "textDecorationColor",
+          "clipPath"
+        ]
+      },
+      {
+        "shot": "h-03",
+        "label": "button \"Work & practicum (3)\"",
+        "interactive": true,
+        "primary": true,
+        "react": "moves",
+        "changed": [
+          "backgroundColor",
+          "transform"
+        ]
+      },
+      {
+        "shot": "h-04",
+        "label": "button \"Organizations & labs (4)\"",
+        "interactive": true,
+        "primary": true,
+        "react": "moves",
+        "changed": [
+          "color",
+          "backgroundColor",
+          "borderColor",
+          "textDecorationColor",
+          "backgroundPosition",
+          "transform"
+        ]
+      },
+      {
+        "shot": "h-05",
+        "label": "button \"Assistant Web Application Development Pr\"",
+        "interactive": true,
+        "primary": true,
+        "react": "moves",
+        "changed": [
+          "backgroundColor",
+          "backgroundPosition"
+        ]
+      },
+      {
+        "shot": "h-06",
+        "label": "button \"Back to top ↑\"",
+        "interactive": true,
+        "primary": false,
+        "react": "moves",
+        "changed": [
+          "borderColor",
+          "clipPath"
+        ]
+      },
+      {
+        "shot": "h-07",
+        "label": "button \"Jump (⌘K)\"",
+        "interactive": true,
+        "primary": false,
+        "react": "color",
+        "changed": [
+          "color",
+          "borderColor",
+          "textDecorationColor"
+        ]
+      }
+    ],
+    "noHoverChange": [],
+    "colorOnly": [],
+    "covered": [],
+    "cursorFollower": true
+  },
+  "reduced": {
+    "hiddenText": 0,
+    "moving": false
+  },
+  "a11y": {
+    "violations": [],
+    "serious": 0,
+    "contrastNeedsReview": 36
+  }
+}

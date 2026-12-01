@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { gsap } from "gsap";
-import { scrollToTarget } from "@/engine";
 import { getDictionary, prefixPath, SITE_META } from "@/data/site";
 import { useUi } from "@/context/UiContext";
 import type { Lang } from "@/data/types";
@@ -15,40 +14,40 @@ function detectLang(pathname: string): Lang {
 
 const KNOWN_EN_PATHS = new Set([
   "/",
-  "/about",
+  "/work",
+  "/work/careercode",
   "/work/obatin",
   "/work/warehouse-track",
   "/work/pelita-bahagia",
+  "/motionlab",
+  "/record",
+  "/about",
 ]);
 
-function swapLocalePath(pathname: string, target: Lang): string {
-  const clean = pathname || "/";
-  const baseEn =
-    clean === "/id"
+export function swapLocalePath(pathname: string, target: Lang): string {
+  const clean =
+    pathname === "/id"
       ? "/"
-      : clean.startsWith("/id/")
-      ? clean.slice(3) || "/"
-      : clean;
-  if (!KNOWN_EN_PATHS.has(baseEn)) {
-    return target === "id" ? "/id" : "/";
+      : pathname.startsWith("/id/")
+        ? pathname.slice(3) || "/"
+        : pathname || "/";
+  if (!KNOWN_EN_PATHS.has(clean)) {
+    return target === "en" ? "/" : "/id";
   }
-  if (target === "id") {
-    return baseEn === "/" ? "/id" : `/id${baseEn}`;
-  }
-  return baseEn;
+  if (target === "en") return clean;
+  return clean === "/" ? "/id" : `/id${clean}`;
 }
 
 export function Header() {
   const pathname = usePathname() || "/";
   const lang = detectLang(pathname);
   const dict = getDictionary(lang);
-  const { setCmdkOpen } = useUi();
+  const { theme, toggleTheme, setCmdkOpen } = useUi();
 
   const [away, setAway] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [homeSectionKey, setHomeSectionKey] = useState<string>("work");
   const [blobStyle, setBlobStyle] = useState<{
     x: number;
     w: number;
@@ -62,51 +61,58 @@ export function Header() {
   const menuBtnRef = useRef<HTMLButtonElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
 
-  const isHome = pathname === "/" || pathname === "/id";
-  const isAbout = pathname.endsWith("/about");
-  const isWorkCase = pathname.includes("/work/");
+  const cleanPath =
+    pathname === "/id"
+      ? "/"
+      : pathname.startsWith("/id/")
+        ? pathname.slice(3) || "/"
+        : pathname || "/";
+
+  const activeKey =
+    cleanPath === "/"
+      ? "home"
+      : cleanPath.startsWith("/work")
+        ? "work"
+        : cleanPath.startsWith("/motionlab")
+          ? "motionlab"
+          : cleanPath.startsWith("/record")
+            ? "record"
+            : cleanPath.startsWith("/about")
+              ? "about"
+              : "home";
+
+  const activeRouteBadge = (() => {
+    if (cleanPath === "/") return dict.nav.home;
+    if (cleanPath === "/work/careercode") return `${dict.nav.work} :: CareerCode`;
+    if (cleanPath === "/work/obatin") return `${dict.nav.work} :: ObatIn`;
+    if (cleanPath === "/work/warehouse-track")
+      return `${dict.nav.work} :: WMS`;
+    if (cleanPath === "/work/pelita-bahagia")
+      return `${dict.nav.work} :: Pelita`;
+    if (cleanPath.startsWith("/work")) return dict.nav.work;
+    if (cleanPath.startsWith("/motionlab")) return dict.nav.motionlab;
+    if (cleanPath.startsWith("/record")) return dict.nav.ledger;
+    if (cleanPath.startsWith("/about")) return dict.nav.about;
+    return dict.nav.home;
+  })();
 
   const navItems = [
-    {
-      key: "work",
-      label: dict.nav.work,
-      href: prefixPath(lang, "#work"),
-      active: isWorkCase,
-    },
-    {
-      key: "pitch",
-      label: dict.nav.pitch,
-      href: prefixPath(lang, "#careercode"),
-      active: false,
-    },
+    { key: "home", label: dict.nav.home, href: prefixPath(lang, "/") },
+    { key: "work", label: dict.nav.work, href: prefixPath(lang, "/work") },
     {
       key: "motionlab",
       label: dict.nav.motionlab,
-      href: prefixPath(lang, "#motionlab"),
-      active: false,
+      href: prefixPath(lang, "/motionlab"),
     },
-    {
-      key: "ledger",
-      label: dict.nav.ledger,
-      href: prefixPath(lang, "#ledger"),
-      active: false,
-    },
-    {
-      key: "about",
-      label: dict.nav.about,
-      href: prefixPath(lang, "/about"),
-      active: isAbout,
-    },
+    { key: "record", label: dict.nav.ledger, href: prefixPath(lang, "/record") },
+    { key: "about", label: dict.nav.about, href: prefixPath(lang, "/about") },
   ];
 
-  const activeKey =
-    hoveredKey ||
-    navItems.find((i) => i.active)?.key ||
-    (isHome ? homeSectionKey : null);
+  const targetKey = hoveredKey ?? activeKey;
 
   useLayoutEffect(() => {
     const navEl = navRef.current;
-    const targetEl = activeKey ? linkRefs.current[activeKey] : null;
+    const targetEl = linkRefs.current[targetKey];
     if (!navEl || !targetEl) {
       setBlobStyle((s) => ({ ...s, show: false }));
       return;
@@ -118,19 +124,17 @@ export function Header() {
       w: tr.width,
       show: tr.width > 0,
     });
-  }, [activeKey, lang, pathname]);
+  }, [targetKey, lang, pathname]);
 
-  // Single-clock hide-on-scroll + frosted surface + active section sync on gsap.ticker
   useEffect(() => {
     let anchorY = window.scrollY;
     let isAwayLocal = false;
-    let isScrolledLocal = window.scrollY > 44;
-    let lastSecKey = "work";
+    let isScrolledLocal = window.scrollY > 36;
     setScrolled(isScrolledLocal);
 
     const tickScroll = () => {
       const y = window.scrollY;
-      const nextScrolled = y > 44;
+      const nextScrolled = y > 36;
       if (nextScrolled !== isScrolledLocal) {
         isScrolledLocal = nextScrolled;
         setScrolled(nextScrolled);
@@ -144,32 +148,17 @@ export function Header() {
         }
       } else if (!isAwayLocal) {
         if (y < anchorY) anchorY = y;
-        if (y > anchorY + 12 && y > 84) {
+        if (y > anchorY + 16 && y > 92) {
           isAwayLocal = true;
           anchorY = y;
           setAway(true);
         }
       } else {
         if (y > anchorY) anchorY = y;
-        if (y < anchorY - 240) {
+        if (y < anchorY - 120) {
           isAwayLocal = false;
           anchorY = y;
           setAway(false);
-        }
-      }
-
-      if (isHome) {
-        const probe = y + window.innerHeight * 0.38;
-        const ledgerEl = document.getElementById("ledger");
-        const motionEl = document.getElementById("motionlab");
-        const pitchEl = document.getElementById("careercode");
-        let nextKey = "work";
-        if (ledgerEl && probe >= ledgerEl.offsetTop) nextKey = "ledger";
-        else if (motionEl && probe >= motionEl.offsetTop) nextKey = "motionlab";
-        else if (pitchEl && probe >= pitchEl.offsetTop) nextKey = "pitch";
-        if (nextKey !== lastSecKey) {
-          lastSecKey = nextKey;
-          setHomeSectionKey(nextKey);
         }
       }
     };
@@ -178,7 +167,7 @@ export function Header() {
     return () => {
       gsap.ticker.remove(tickScroll);
     };
-  }, [isHome]);
+  }, []);
 
   useEffect(() => {
     const fmt = new Intl.DateTimeFormat("en-GB", {
@@ -232,16 +221,14 @@ export function Header() {
     setMenuOpen(false);
     setAway(false);
     setHoveredKey(null);
-    setHomeSectionKey("work");
   }, [pathname]);
 
   useEffect(() => {
     const onPop = () => {
       setHoveredKey(null);
       setMenuOpen(false);
-      setAway(window.scrollY > 84);
-      setScrolled(window.scrollY > 44);
-      setHomeSectionKey("work");
+      setAway(window.scrollY > 92);
+      setScrolled(window.scrollY > 36);
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -258,7 +245,7 @@ export function Header() {
   return (
     <>
       <a className="skip-link" href="#main">
-        {lang === "id" ? "Langsung ke konten utama" : "Skip to content"}
+        {dict.nav.skip}
       </a>
 
       <header
@@ -286,144 +273,188 @@ export function Header() {
           <span className="hud-chip hud-chip--muted">{dict.hud.affiliation}</span>
         </div>
 
-        <div className="bar-row">
-          <Link
-            href={prefixPath(lang, "/")}
-            className="bar-brand"
-            onClick={(e) => {
-              if (isHome) {
-                e.preventDefault();
-                scrollToTarget(0);
-              }
-            }}
-          >
-            <span className="bar-brand__mark">{SITE_META.handle}</span>
-            <span className="sr-only"> {SITE_META.name}</span>
+        <div className="carter-bar">
+          {/* Top-left: (H) [Route] Carter badge */}
+          <Link href={prefixPath(lang, "/")} className="brand-badge">
+            <span className="brand-badge__mono" aria-hidden="true">
+              H
+            </span>
+            <span className="brand-badge__route">{activeRouteBadge}</span>
+            <span className="sr-only"> ({SITE_META.name})</span>
           </Link>
 
-          <nav
-            ref={navRef}
-            className="bar-nav"
-            aria-label="Primary"
-            onMouseLeave={() => setHoveredKey(null)}
-          >
-            <span
-              className="bar-nav__blob"
-              aria-hidden="true"
-              style={{
-                width: `${blobStyle.w}px`,
-                transform: `translateX(${blobStyle.x}px)`,
-                opacity: blobStyle.show ? 1 : 0,
-              }}
-            />
-            {navItems.map((item) => {
-              const isLit = activeKey === item.key;
-              return (
+          {/* Center: Floating 5-route pill + separate Cmd+K button */}
+          <div className="carter-bar__center">
+            <nav
+              ref={navRef}
+              className="nav-pill"
+              aria-label="Primary"
+              onMouseLeave={() => setHoveredKey(null)}
+            >
+              <span
+                className="nav-blob"
+                aria-hidden="true"
+                style={{
+                  width: `${blobStyle.w}px`,
+                  opacity: blobStyle.show ? 1 : 0,
+                  transform: `translate3d(${blobStyle.x}px, 0, 0)`,
+                }}
+              />
+              {navItems.map((item) => (
                 <Link
                   key={item.key}
                   ref={(el) => {
                     linkRefs.current[item.key] = el;
                   }}
                   href={item.href}
-                  className={`bar-nav__link ${isLit ? "is-lit" : ""}`}
-                  aria-current={item.active ? "page" : undefined}
+                  data-active={activeKey === item.key}
+                  aria-current={activeKey === item.key ? "page" : undefined}
+                  className="nav-link"
                   onMouseEnter={() => setHoveredKey(item.key)}
                   onFocus={() => setHoveredKey(item.key)}
                 >
-                  <span className="bar-nav__text">{item.label}</span>
+                  {item.label}
                 </Link>
-              );
-            })}
-          </nav>
+              ))}
+            </nav>
 
-          <div className="bar-actions">
+            <button
+              type="button"
+              className="cmdk-chip"
+              onClick={() => setCmdkOpen(true)}
+            >
+              <span aria-hidden="true">⌘K</span>
+              <span className="sr-only">{dict.nav.cmdk} (⌘K)</span>
+            </button>
+          </div>
+
+          {/* Right: Locale pill + Sun/Moon dual-theme switch + Mobile menu */}
+          <div className="carter-bar__right">
             <Link
               href={switchHref}
-              prefetch={false}
-              className="bar-pill bar-pill--lang"
-              title={
-                lang === "en"
-                  ? "Switch language to Bahasa Indonesia"
-                  : "Switch language to English"
-              }
+              className="locale-chip"
+              hrefLang={lang === "en" ? "id" : "en"}
             >
-              <span className={lang === "en" ? "is-current" : ""}>EN</span>
+              <span className={lang === "en" ? "is-on" : ""}>EN</span>
               <span aria-hidden="true">/</span>
-              <span className={lang === "id" ? "is-current" : ""}>ID</span>
+              <span className={lang === "id" ? "is-on" : ""}>ID</span>
             </Link>
 
             <button
               type="button"
-              onClick={() => setCmdkOpen(true)}
-              className="bar-pill bar-pill--cmdk"
-              aria-keyshortcuts="Meta+K Control+K"
+              className="theme-switch"
+              onClick={toggleTheme}
+              aria-pressed={theme === "light"}
             >
-              <span>{dict.nav.cmdk}</span>
-              <kbd className="bar-kbd">⌘K</kbd>
+              <span
+                className={`theme-switch__opt ${theme === "light" ? "is-on" : ""}`}
+                aria-hidden="true"
+              >
+                ☀
+              </span>
+              <span
+                className={`theme-switch__opt ${theme === "dark" ? "is-on" : ""}`}
+                aria-hidden="true"
+              >
+                ☾
+              </span>
+              <span className="sr-only">
+                {theme === "dark" ? dict.nav.themeLight : dict.nav.themeDark}
+              </span>
             </button>
 
             <button
               ref={menuBtnRef}
               type="button"
-              className="bar-pill bar-pill--menu"
+              className="burger-btn"
               aria-expanded={menuOpen}
-              aria-controls="mobile-menu-overlay"
-              onClick={() => setMenuOpen((v) => !v)}
+              aria-controls="mobile-menu"
+              onClick={() => setMenuOpen((o) => !o)}
             >
-              {menuOpen ? dict.nav.close : dict.nav.menu}
+              <span>{menuOpen ? dict.nav.close : dict.nav.menu}</span>
             </button>
           </div>
         </div>
       </header>
 
-      <div
-        id="mobile-menu-overlay"
-        ref={overlayRef}
-        className={`mobile-menu ${menuOpen ? "is-open" : ""}`}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Site menu"
-        hidden={!menuOpen}
-      >
-        <div className="mobile-menu__inner">
-          <ul className="mobile-menu__list">
-            {navItems.map((item) => (
-              <li key={item.key}>
-                <Link
-                  href={item.href}
-                  className={`mobile-menu__link ${item.active ? "is-active" : ""}`}
-                  onClick={() => setMenuOpen(false)}
-                >
-                  {item.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
+      {/* Desktop Right-Edge File Tabs (Carter Ogunsola motif) */}
+      <aside className="file-tabs" aria-label="Quick file tabs">
+        {activeKey !== "work" ? (
+          <Link href={prefixPath(lang, "/work")} className="file-tab">
+            FILE:: WORK
+          </Link>
+        ) : null}
+        {activeKey !== "motionlab" ? (
+          <Link href={prefixPath(lang, "/motionlab")} className="file-tab">
+            FILE:: MOTIONLAB
+          </Link>
+        ) : null}
+      </aside>
 
-          <div className="mobile-menu__foot">
-            <button
-              type="button"
-              className="mobile-menu__cmdk"
-              onClick={() => {
-                setMenuOpen(false);
-                setCmdkOpen(true);
-              }}
+      {/* Mobile Menu Drawer */}
+      <div
+        id="mobile-menu"
+        ref={overlayRef}
+        className={`menu-overlay ${menuOpen ? "is-open" : ""}`}
+        aria-hidden={!menuOpen}
+      >
+        <div className="menu-overlay__links">
+          {navItems.map((item, idx) => (
+            <Link
+              key={item.key}
+              href={item.href}
+              className="menu-overlay__link"
+              data-active={activeKey === item.key}
+              onClick={() => setMenuOpen(false)}
             >
-              {dict.nav.cmdk} (⌘K)
-            </button>
-            <div className="mobile-menu__socials">
-              <a href={`mailto:${SITE_META.email}`}>{SITE_META.email}</a>
-              <a href={SITE_META.github} target="_blank" rel="noopener noreferrer">
-                GitHub
-              </a>
-              <a href={SITE_META.linkedin} target="_blank" rel="noopener noreferrer">
-                LinkedIn
-              </a>
-              <a href={SITE_META.instagram} target="_blank" rel="noopener noreferrer">
-                Instagram
-              </a>
-            </div>
-          </div>
+              <span>{item.label}</span>
+              <span className="menu-overlay__num" aria-hidden="true">
+                0{idx + 1}
+              </span>
+            </Link>
+          ))}
+          <Link
+            href={prefixPath(lang, "/work/careercode")}
+            className="menu-overlay__link"
+            data-active={cleanPath === "/work/careercode"}
+            onClick={() => setMenuOpen(false)}
+          >
+            <span>{dict.nav.pitch}</span>
+            <span className="menu-overlay__num" aria-hidden="true">
+              06
+            </span>
+          </Link>
+        </div>
+
+        <div className="menu-overlay__foot">
+          <button
+            type="button"
+            className="locale-chip"
+            onClick={() => {
+              toggleTheme();
+            }}
+          >
+            {theme === "dark" ? dict.nav.themeLight : dict.nav.themeDark}
+          </button>
+
+          <Link
+            href={switchHref}
+            className="locale-chip"
+            onClick={() => setMenuOpen(false)}
+          >
+            {lang === "en" ? "Bahasa Indonesia" : "English"}
+          </Link>
+
+          <button
+            type="button"
+            className="locale-chip"
+            onClick={() => {
+              setMenuOpen(false);
+              setCmdkOpen(true);
+            }}
+          >
+            {dict.nav.cmdk} (⌘K)
+          </button>
         </div>
       </div>
     </>

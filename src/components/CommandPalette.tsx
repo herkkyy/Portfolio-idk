@@ -5,12 +5,13 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Command } from "cmdk";
 import { usePathname, useRouter } from "next/navigation";
 import { getDictionary, prefixPath, SITE_META } from "@/data/site";
-import { scrollToTarget, leave, cleanup } from "@/engine";
+import { cleanup, leave, scrollToTarget } from "@/engine";
 import { useUi } from "@/context/UiContext";
+import { swapLocalePath } from "./Header";
 import type { Lang } from "@/data/types";
 
 export function CommandPalette() {
-  const { cmdkOpen, setCmdkOpen, openReel } = useUi();
+  const { theme, setTheme, cmdkOpen, setCmdkOpen, openReel } = useUi();
   const pathname = usePathname() || "/";
   const router = useRouter();
   const lang: Lang =
@@ -26,21 +27,14 @@ export function CommandPalette() {
       if (el) scrollToTarget(el);
       return;
     }
-    if (url.pathname === pathname) return;
+    if (url.pathname === pathname && !url.hash) return;
     router.prefetch(href);
     await leave(href);
     cleanup();
     router.push(href, { scroll: false });
   };
 
-  const switchHref =
-    lang === "en"
-      ? pathname === "/"
-        ? "/id"
-        : `/id${pathname}`
-      : pathname === "/id"
-      ? "/"
-      : pathname.replace(/^\/id/, "") || "/";
+  const switchHref = swapLocalePath(pathname, lang === "en" ? "id" : "en");
 
   return (
     <Dialog.Root open={cmdkOpen} onOpenChange={setCmdkOpen}>
@@ -60,12 +54,12 @@ export function CommandPalette() {
                 aria-hidden="true"
               >
                 <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" />
+                <path d="M20 20l-3.5-3.5" />
               </svg>
               <Command.Input
+                autoFocus
                 placeholder={dict.cmdk.placeholder}
                 className="cmdk-input"
-                autoFocus
               />
               <button
                 type="button"
@@ -76,10 +70,58 @@ export function CommandPalette() {
               </button>
             </div>
 
-            <Command.List className="cmdk-list" data-lenis-prevent>
+            <Command.List className="cmdk-list">
               <Command.Empty className="cmdk-empty">
                 {dict.cmdk.empty}
               </Command.Empty>
+
+              <Command.Group
+                heading={dict.cmdk.groupNavigate}
+                className="cmdk-group"
+              >
+                <Command.Item
+                  className="cmdk-item"
+                  onSelect={() => go(prefixPath(lang, "/"))}
+                >
+                  <span>{dict.nav.home}</span>
+                  <span className="cmdk-item__meta">/</span>
+                </Command.Item>
+                <Command.Item
+                  className="cmdk-item"
+                  onSelect={() => go(prefixPath(lang, "/work"))}
+                >
+                  <span>{dict.nav.work}</span>
+                  <span className="cmdk-item__meta">/work</span>
+                </Command.Item>
+                <Command.Item
+                  className="cmdk-item"
+                  onSelect={() => go(prefixPath(lang, "/work/careercode"))}
+                >
+                  <span>CareerCode.id · Pitch Deck</span>
+                  <span className="cmdk-item__meta">/work/careercode</span>
+                </Command.Item>
+                <Command.Item
+                  className="cmdk-item"
+                  onSelect={() => go(prefixPath(lang, "/motionlab"))}
+                >
+                  <span>{dict.nav.motionlab}</span>
+                  <span className="cmdk-item__meta">/motionlab</span>
+                </Command.Item>
+                <Command.Item
+                  className="cmdk-item"
+                  onSelect={() => go(prefixPath(lang, "/record"))}
+                >
+                  <span>{dict.nav.ledger}</span>
+                  <span className="cmdk-item__meta">/record</span>
+                </Command.Item>
+                <Command.Item
+                  className="cmdk-item"
+                  onSelect={() => go(prefixPath(lang, "/about"))}
+                >
+                  <span>{dict.nav.about}</span>
+                  <span className="cmdk-item__meta">/about</span>
+                </Command.Item>
+              </Command.Group>
 
               <Command.Group
                 heading={dict.cmdk.groupCases}
@@ -88,81 +130,35 @@ export function CommandPalette() {
                 {dict.projects.map((p) => (
                   <Command.Item
                     key={p.slug}
-                    value={`${p.index} ${p.title} ${p.subtitle} ${p.role}`}
-                    onSelect={() => go(prefixPath(lang, `/work/${p.slug}`))}
                     className="cmdk-item"
+                    onSelect={() => go(prefixPath(lang, `/work/${p.slug}`))}
                   >
-                    <span className="cmdk-item__num">{p.index}</span>
-                    <span className="cmdk-item__main">
-                      <strong>{p.title}</strong>
-                      <small>{p.role}</small>
+                    <span>
+                      {p.index} · {p.title} ({p.role})
                     </span>
-                    <span className="cmdk-item__tag">{p.badge || p.period.split("·")[0]}</span>
+                    <span className="cmdk-item__meta">/work/{p.slug}</span>
                   </Command.Item>
                 ))}
-              </Command.Group>
-
-              <Command.Group
-                heading={dict.cmdk.groupNavigate}
-                className="cmdk-group"
-              >
-                <Command.Item
-                  value="Home Index Hero"
-                  onSelect={() => go(prefixPath(lang, "/"))}
-                  className="cmdk-item"
-                >
-                  <span className="cmdk-item__num">H</span>
-                  <span className="cmdk-item__main">Home index</span>
-                </Command.Item>
-                <Command.Item
-                  value="CareerCode Pitch Assignment #careercode"
-                  onSelect={() => go(prefixPath(lang, "#careercode"))}
-                  className="cmdk-item"
-                >
-                  <span className="cmdk-item__num">P</span>
-                  <span className="cmdk-item__main">
-                    CareerCode.id · {dict.pitch.badge}
-                  </span>
-                </Command.Item>
-                <Command.Item
-                  value="Experience Record Ledger Organizations Teaching"
-                  onSelect={() => go(prefixPath(lang, "#ledger"))}
-                  className="cmdk-item"
-                >
-                  <span className="cmdk-item__num">R</span>
-                  <span className="cmdk-item__main">{dict.ledger.heading}</span>
-                </Command.Item>
-                <Command.Item
-                  value="About Profile Education Telkom University"
-                  onSelect={() => go(prefixPath(lang, "/about"))}
-                  className="cmdk-item"
-                >
-                  <span className="cmdk-item__num">A</span>
-                  <span className="cmdk-item__main">{dict.aboutPage.title}</span>
-                </Command.Item>
               </Command.Group>
 
               <Command.Group
                 heading={dict.cmdk.groupReels}
                 className="cmdk-group"
               >
-                {dict.motionlab.reels.map((reel, idx) => (
+                {dict.motionlab.reels.map((r, idx) => (
                   <Command.Item
-                    key={reel.id}
-                    value={`MotionLab ${reel.title} ${reel.campaign} ${reel.aspect}`}
+                    key={r.id}
+                    className="cmdk-item"
                     onSelect={() => {
                       setCmdkOpen(false);
                       openReel(dict.motionlab.reels, idx);
                     }}
-                    className="cmdk-item"
                   >
-                    <span className="cmdk-item__num">{reel.aspect}</span>
-                    <span className="cmdk-item__main">
-                      <strong>{reel.title}</strong>
-                      <small>{reel.duration}</small>
+                    <span>
+                      #{idx + 1} · {r.title}
                     </span>
-                    <span className="cmdk-item__tag">
-                      {reel.audio ? dict.motionlab.audioTag : dict.motionlab.silentTag}
+                    <span className="cmdk-item__meta">
+                      {r.aspect} · {r.duration}
                     </span>
                   </Command.Item>
                 ))}
@@ -173,77 +169,81 @@ export function CommandPalette() {
                 className="cmdk-group"
               >
                 <Command.Item
-                  value="Switch Language Bahasa Indonesia English"
-                  onSelect={() => go(switchHref)}
                   className="cmdk-item"
+                  onSelect={() => {
+                    setTheme(theme === "dark" ? "light" : "dark");
+                    setCmdkOpen(false);
+                  }}
                 >
-                  <span className="cmdk-item__num">EN/ID</span>
-                  <span className="cmdk-item__main">{dict.cmdk.switchLang}</span>
+                  <span>
+                    {theme === "dark"
+                      ? dict.cmdk.switchThemeLight
+                      : dict.cmdk.switchThemeDark}
+                  </span>
+                  <span className="cmdk-item__meta">
+                    {theme === "dark" ? "☀" : "☾"}
+                  </span>
                 </Command.Item>
+
                 <Command.Item
-                  value="Copy Email Contact rizkyherly14@gmail.com"
+                  className="cmdk-item"
+                  onSelect={() => go(switchHref)}
+                >
+                  <span>{dict.cmdk.switchLang}</span>
+                  <span className="cmdk-item__meta">
+                    {lang === "en" ? "ID" : "EN"}
+                  </span>
+                </Command.Item>
+
+                <Command.Item
+                  className="cmdk-item"
                   onSelect={async () => {
                     try {
                       await navigator.clipboard.writeText(SITE_META.email);
                       setCopied(true);
-                      setTimeout(() => {
-                        setCopied(false);
-                        setCmdkOpen(false);
-                      }, 700);
+                      setTimeout(() => setCopied(false), 1500);
                     } catch {
                       window.location.href = `mailto:${SITE_META.email}`;
                     }
                   }}
-                  className="cmdk-item"
                 >
-                  <span className="cmdk-item__num">@</span>
-                  <span className="cmdk-item__main">
+                  <span>
                     {copied ? dict.footer.copied : dict.cmdk.copyEmail}
                   </span>
+                  <span className="cmdk-item__meta">MAIL</span>
                 </Command.Item>
+
                 <Command.Item
-                  value="CV Resume Placeholder PDF Download"
+                  className="cmdk-item"
                   onSelect={() => {
                     setCmdkOpen(false);
                     window.open(SITE_META.cvUrl, "_blank", "noopener,noreferrer");
                   }}
-                  className="cmdk-item"
                 >
-                  <span className="cmdk-item__num">PDF</span>
-                  <span className="cmdk-item__main">{dict.cmdk.openCv}</span>
+                  <span>{dict.cmdk.openCv}</span>
+                  <span className="cmdk-item__meta">PDF</span>
                 </Command.Item>
+
                 <Command.Item
-                  value="GitHub herkkyy Source Code"
+                  className="cmdk-item"
                   onSelect={() => {
                     setCmdkOpen(false);
                     window.open(SITE_META.github, "_blank", "noopener,noreferrer");
                   }}
-                  className="cmdk-item"
                 >
-                  <span className="cmdk-item__num">GH</span>
-                  <span className="cmdk-item__main">GitHub · herkkyy</span>
+                  <span>GitHub · herkkyy</span>
+                  <span className="cmdk-item__meta">EXT</span>
                 </Command.Item>
+
                 <Command.Item
-                  value="LinkedIn Rizky Ananda Herly"
+                  className="cmdk-item"
                   onSelect={() => {
                     setCmdkOpen(false);
                     window.open(SITE_META.linkedin, "_blank", "noopener,noreferrer");
                   }}
-                  className="cmdk-item"
                 >
-                  <span className="cmdk-item__num">IN</span>
-                  <span className="cmdk-item__main">LinkedIn · rizkyanandaherly</span>
-                </Command.Item>
-                <Command.Item
-                  value="Instagram rizkyanly"
-                  onSelect={() => {
-                    setCmdkOpen(false);
-                    window.open(SITE_META.instagram, "_blank", "noopener,noreferrer");
-                  }}
-                  className="cmdk-item"
-                >
-                  <span className="cmdk-item__num">IG</span>
-                  <span className="cmdk-item__main">Instagram · rizkyanly</span>
+                  <span>LinkedIn · rizkyanandaherly</span>
+                  <span className="cmdk-item__meta">EXT</span>
                 </Command.Item>
               </Command.Group>
             </Command.List>

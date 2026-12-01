@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { CaseStudyView } from "@/components/views/CaseStudyView";
-import { getDictionary } from "@/data/site";
+import { getDictionary, SITE_META } from "@/data/site";
 
 export const dynamicParams = false;
 
@@ -25,6 +25,12 @@ export async function generateMetadata({
         en: `/work/${p.slug}`,
         id: `/id/work/${p.slug}`,
       },
+    },
+    openGraph: {
+      title: `${p.title} | ${SITE_META.name}`,
+      description: p.hook,
+      url: `${SITE_META.url}/work/${p.slug}`,
+      images: ["/opengraph-image"],
     },
   };
 }

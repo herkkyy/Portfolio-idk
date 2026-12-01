@@ -22,9 +22,21 @@ const EN: SiteDictionary = {
     title: "Rizky Ananda Herly | Information Systems & Backend",
     description:
       "Portfolio of Rizky Ananda Herly (Herky) at Telkom University: Laravel backend, MySQL schemas, digital business, and programmatic motion.",
-    aboutTitle: "About & Record",
+    workTitle: "Work & Case Studies",
+    workDescription:
+      "Shipped team systems (ObatIn, Warehouse Track, CMS Pelita Bahagia) and the CareerCode.id business pitch by Rizky Ananda Herly.",
+    pitchTitle: "CareerCode.id · Concept & Business Pitch",
+    pitchDescription:
+      "MotionLab Digital Business Internship 15-minute pitch assignment: BPS gap analysis, Hybrid Feedback Engine, GTM, and unit economics.",
+    motionlabTitle: "MotionLab PR Stage",
+    motionlabDescription:
+      "Public relations campaigns, campus videotron graphics, and Remotion programmatic videos produced at Mobile Innovation Laboratory.",
+    recordTitle: "Experience & Lab Record",
+    recordDescription:
+      "Verified SQL and web practicum teaching, program operations, and student laboratory appointments at Telkom University.",
+    aboutTitle: "About & Workbench",
     aboutDescription:
-      "Academic profile, SQL and web practicum teaching, organizational roles, and verified project scope of Rizky Ananda Herly.",
+      "Academic profile, technical stack, and verified scope standards of Rizky Ananda Herly at Telkom University, Bandung.",
   },
   hud: {
     city: "BDG",
@@ -32,8 +44,9 @@ const EN: SiteDictionary = {
     affiliation: "TEL-U · INFORMATION SYSTEMS",
   },
   nav: {
+    home: "Home",
     work: "Work",
-    pitch: "Pitch",
+    pitch: "CareerCode",
     motionlab: "MotionLab",
     ledger: "Record",
     about: "About",
@@ -41,20 +54,36 @@ const EN: SiteDictionary = {
     close: "Close",
     cmdk: "Jump",
     skip: "Skip to content",
+    themeLight: "Light cardstock",
+    themeDark: "Dark charcoal",
   },
   hero: {
     fullName: "Rizky Ananda Herly",
     roleLine: "Backend, database design & digital business",
     universityLine: "Information Systems · Telkom University, Bandung",
     statement:
-      "I scope product problems, design relational schemas, and build backend systems where every role and record stays",
+      "Backend logic, normalized schemas, and product cases where every role stays",
     accentPhrase: "accountable.",
-    primaryCta: "Selected work",
-    secondaryCta: "Quick jump",
-    scrollHint: "Scroll for index",
+    primaryCta: "Review shipped work",
+    secondaryCta: "About & workbench",
+    scrollHint: "Scroll",
+  },
+  approach: {
+    kicker: "01 · How I work",
+    statement:
+      "Before writing controllers or tables, I test whether the workflow and unit economics hold up under real constraints,",
+    accent: "then keep personal scope separate from team work.",
+  },
+  workView: {
+    gridLabel: "Grid",
+    wideLabel: "Wide",
+    listLabel: "List",
+    openCase: "Read case study",
+    openPitch: "Inspect pitch deck",
+    allWorkCta: "Open full /work catalog",
   },
   principlesHeading: "Working principles",
-  principlesMeta: "Three rules, each tied to a real artifact on this page",
+  principlesMeta: "Three rules, each tied to a real artifact on this site",
   principles: [
     {
       num: "01",
@@ -62,7 +91,7 @@ const EN: SiteDictionary = {
       summary:
         "Size the market pain, unit economics, and MVP boundary before committing engineering hours.",
       proofLabel: "See CareerCode pitch",
-      href: "#careercode",
+      href: "/work/careercode",
     },
     {
       num: "02",
@@ -77,12 +106,12 @@ const EN: SiteDictionary = {
       title: "Communicate through craft & motion",
       summary:
         "Pair technical work with clear narrative, campaign motion, and programmatic React video.",
-      proofLabel: "Explore MotionLab vault",
-      href: "#motionlab",
+      proofLabel: "Open MotionLab stage",
+      href: "/motionlab",
     },
   ],
   workHeading: "Selected work",
-  workMeta: "3 shipped team projects · role boundaries stated per record",
+  workMeta: "3 shipped team builds + 1 pitch deck",
   workColumns: {
     index: "No.",
     project: "System & period",
@@ -100,6 +129,8 @@ const EN: SiteDictionary = {
       contextTag: "1st Place Winner · MotionHack 5.0",
       badge: "1st Place",
       role: "Digital Business",
+      cardTags: ["DIGITAL BUSINESS", "1ST PLACE"],
+      cardLine: "Offline-first family medication MVP scoped and pitched in 4 days.",
       teamBoundary:
         "4-person sprint team: 2 UI/UX Designers, 1 Flutter Mobile Programmer, 1 Digital Business (Rizky).",
       hook: "1st Place at MotionHack 5.0. Offline-first family medication MVP scoped and pitched in 4 days.",
@@ -182,6 +213,8 @@ const EN: SiteDictionary = {
       period: "Academic MPSI · Apr to Jun 2026",
       contextTag: "13-Module Laravel 11 & MySQL System",
       role: "Backend Developer & Database Designer",
+      cardTags: ["BACKEND & DB", "15 TABLES"],
+      cardLine: "Coffee export warehouse traceability across inbound, QC, and RBAC.",
       teamBoundary:
         "4-person academic team: PM/Analyst/UIUX, Backend & DB Designer (Rizky), UIUX/Tester, and UIUX/Tester/DB.",
       hook: "13-module Laravel 11 & MySQL traceability system for coffee export warehouses, isolated around RBAC and stock accuracy.",
@@ -262,6 +295,8 @@ const EN: SiteDictionary = {
       period: "CCI R&D · Sep to Nov 2026 (~1 mo active)",
       contextTag: "Laravel 12 · Livewire 3 · Backend Role",
       role: "Backend Developer (not full-stack)",
+      cardTags: ["BACKEND DEV", "LARAVEL 12"],
+      cardLine: "Admin CMS modules, REST API, and Midtrans Snap prototype for a foundation.",
       teamBoundary:
         "3-role CCI R&D partner team: separate Frontend Developer, Full-stack Developer, and Backend Developer (Rizky).",
       hook: "Backend architecture, admin CMS modules, REST API, and a Midtrans Snap payment prototype for Yayasan Pelita Bahagia Anak Nusantara.",
@@ -377,6 +412,9 @@ const EN: SiteDictionary = {
     id: "careercode",
     title: "CareerCode.id",
     badge: "Concept & pitch assignment · not a built app",
+    cardTags: ["CONCEPT PITCH", "MOTIONLAB"],
+    cardLine: "15-minute business case & unit economics for a technical-screening simulator.",
+    openPitchLabel: "Inspect pitch deck & unit economics",
     period: "Feb 13 to 23, 2026",
     format: "MotionLab Digital Business Internship · 15-min pitch (7m deck + 8m Q&A)",
     hook: "A proposed technical-screening simulator tackling live-coding anxiety among Indonesian university graduates through Hybrid Code Evaluation.",
@@ -620,8 +658,8 @@ const EN: SiteDictionary = {
             statusLabel: "Pitch assignment",
             detail:
               "Delivered the 15-minute CareerCode.id product and business pitch (7m deck + 8m Q&A) covering BPS gap data, Hybrid Evaluation Engine, GTM, and unit economics.",
-            anchorHref: "#careercode",
-            anchorLabel: "Jump to #careercode",
+            anchorHref: "/work/careercode",
+            anchorLabel: "Open CareerCode pitch",
           },
           {
             title: "03 · MotionHack 5.0",
@@ -647,8 +685,8 @@ const EN: SiteDictionary = {
             statusLabel: "Active staff",
             detail:
               "Executes Public Relations, Social Media Management, Content Production, Promotional Campaigns, and Media Partnerships.",
-            anchorHref: "#motionlab",
-            anchorLabel: "View PR vault",
+            anchorHref: "/motionlab",
+            anchorLabel: "Open MotionLab stage",
           },
         ],
       },
@@ -797,8 +835,10 @@ const EN: SiteDictionary = {
     groupReels: "MotionLab reels (open player)",
     groupActions: "Quick actions & profiles",
     switchLang: "Switch language to Bahasa Indonesia",
+    switchThemeLight: "Switch theme to Light Cardstock",
+    switchThemeDark: "Switch theme to Dark Charcoal",
     copyEmail: "Copy email (rizkyherly14@gmail.com)",
-    openCv: "Open placeholder CV PDF",
+    openCv: "Open Curriculum Vitae (PDF)",
   },
   notFound: {
     code: "404 · Record not found",
@@ -817,9 +857,21 @@ const ID: SiteDictionary = {
     title: "Rizky Ananda Herly | Sistem Informasi & Backend",
     description:
       "Portofolio Rizky Ananda Herly (Herky) di Telkom University: backend Laravel, skema MySQL, bisnis digital, dan programmatic motion.",
-    aboutTitle: "Profil & Rekam Jejak",
+    workTitle: "Karya & Studi Kasus",
+    workDescription:
+      "Tiga sistem tim terbangun (ObatIn, Warehouse Track, CMS Pelita Bahagia) serta pitch bisnis CareerCode.id oleh Rizky Ananda Herly.",
+    pitchTitle: "CareerCode.id · Konsep & Pitch Bisnis",
+    pitchDescription:
+      "Tugas pitch 15 menit Magang Digital Business MotionLab: data kesenjangan BPS, Hybrid Feedback Engine, GTM, dan unit economics.",
+    motionlabTitle: "Panggung PR MotionLab",
+    motionlabDescription:
+      "Kampanye publikasi, materi videotron kampus, dan produksi video terprogram Remotion di Mobile Innovation Laboratory.",
+    recordTitle: "Rekam Jejak & Organisasi",
+    recordDescription:
+      "Catatan terverifikasi asisten praktikum SQL dan web, manajemen program, serta organisasi di Telkom University.",
+    aboutTitle: "Profil & Meja Kerja",
     aboutDescription:
-      "Latar akademik, asisten praktikum SQL dan web, organisasi, serta batas kontribusi terverifikasi Rizky Ananda Herly.",
+      "Latar akademik, perangkat teknologi, dan standar atribusi proyek Rizky Ananda Herly di Telkom University, Bandung.",
   },
   hud: {
     city: "BDG",
@@ -827,29 +879,46 @@ const ID: SiteDictionary = {
     affiliation: "TEL-U · SISTEM INFORMASI",
   },
   nav: {
+    home: "Beranda",
     work: "Karya",
-    pitch: "Pitch",
+    pitch: "CareerCode",
     motionlab: "MotionLab",
     ledger: "Rekam Jejak",
     about: "Profil",
     menu: "Menu",
     close: "Tutup",
     cmdk: "Pintasan",
-    skip: "Langsung ke konten",
+    skip: "Langsung ke konten (#main)",
+    themeLight: "Kertas terang",
+    themeDark: "Grafit gelap",
   },
   hero: {
     fullName: "Rizky Ananda Herly",
     roleLine: "Backend, desain database & bisnis digital",
     universityLine: "Sistem Informasi · Telkom University, Bandung",
     statement:
-      "Merumuskan masalah produk, merancang skema relasional, dan membangun sistem backend yang menjaga setiap peran dan data tetap",
+      "Logika backend, skema relasional rapi, dan perencanaan produk dengan batas peran",
     accentPhrase: "akuntabel.",
-    primaryCta: "Karya pilihan",
-    secondaryCta: "Pintasan cepat",
-    scrollHint: "Gulir ke indeks",
+    primaryCta: "Tinjau karya terbangun",
+    secondaryCta: "Profil & meja kerja",
+    scrollHint: "Gulir",
+  },
+  approach: {
+    kicker: "01 · Cara bekerja",
+    statement:
+      "Sebelum menulis controller atau tabel database, saya menguji alur operasional dan biaya dasarnya terlebih dahulu,",
+    accent: "serta memisahkan kontribusi pribadi dari hasil tim.",
+  },
+  workView: {
+    gridLabel: "Grid",
+    wideLabel: "Wide",
+    listLabel: "List",
+    openCase: "Baca studi kasus",
+    openPitch: "Buka materi pitch",
+    allWorkCta: "Buka katalog lengkap /work",
   },
   principlesHeading: "Prinsip kerja",
-  principlesMeta: "Tiga aturan praktis yang masing-masing terhubung ke bukti nyata di halaman ini",
+  principlesMeta: "Tiga aturan praktis yang masing-masing terhubung ke bukti nyata di situs ini",
   principles: [
     {
       num: "01",
@@ -857,7 +926,7 @@ const ID: SiteDictionary = {
       summary:
         "Ukur akar masalah pasar, unit economics, dan batas MVP sebelum menghabiskan jam engineering.",
       proofLabel: "Lihat pitch CareerCode",
-      href: "#careercode",
+      href: "/id/work/careercode",
     },
     {
       num: "02",
@@ -872,12 +941,12 @@ const ID: SiteDictionary = {
       title: "Komunikasikan lewat craft & motion",
       summary:
         "Padukan ketajaman sistem dengan narasi yang jernih, kampanye PR, dan video terprogram berbasis React.",
-      proofLabel: "Buka galeri MotionLab",
-      href: "#motionlab",
+      proofLabel: "Buka panggung MotionLab",
+      href: "/id/motionlab",
     },
   ],
   workHeading: "Karya pilihan",
-  workMeta: "3 proyek tim terpublikasi · batas peran individu ditulis transparan",
+  workMeta: "3 sistem tim terbangun + 1 pitch deck",
   workColumns: {
     index: "No.",
     project: "Sistem & periode",
@@ -895,6 +964,8 @@ const ID: SiteDictionary = {
       contextTag: "Juara 1 · MotionHack 5.0",
       badge: "Juara 1",
       role: "Digital Business",
+      cardTags: ["DIGITAL BUSINESS", "JUARA 1"],
+      cardLine: "MVP koordinator jadwal obat keluarga offline-first dalam sprint 4 hari.",
       teamBoundary:
         "Tim sprint 4 orang: 2 UI/UX Designer, 1 Flutter Mobile Programmer, 1 Digital Business (Rizky).",
       hook: "Juara 1 MotionHack 5.0. MVP pendamping jadwal obat keluarga offline-first yang dirumuskan dan dipresentasikan dalam 4 hari.",
@@ -977,6 +1048,8 @@ const ID: SiteDictionary = {
       period: "Akademik MPSI · Apr s.d. Jun 2026",
       contextTag: "13 Modul · Laravel 11 & MySQL",
       role: "Backend Developer & Database Designer",
+      cardTags: ["BACKEND & DB", "15 TABEL"],
+      cardLine: "Ketertelusuran gudang kopi ekspor mencakup inbound, QC, dan RBAC.",
       teamBoundary:
         "Tim akademik 4 orang: PM/Analyst/UIUX, Backend & DB Designer (Rizky), UIUX/Tester, serta UIUX/Tester/DB.",
       hook: "Sistem ketertelusuran gudang kopi ekspor 13 modul berbasis Laravel 11 & MySQL dengan fokus RBAC dan akurasi stok.",
@@ -1057,6 +1130,8 @@ const ID: SiteDictionary = {
       period: "CCI R&D · Sep s.d. Nov 2026 (~1 bln aktif)",
       contextTag: "Laravel 12 · Livewire 3 · Peran Backend",
       role: "Backend Developer (bukan full-stack)",
+      cardTags: ["BACKEND DEV", "LARAVEL 12"],
+      cardLine: "Modul admin CMS, REST API, dan prototipe Midtrans Snap untuk yayasan.",
       teamBoundary:
         "Tim mitra CCI R&D 3 peran terpisah: Frontend Developer, Full-stack Developer, dan Backend Developer (Rizky).",
       hook: "Pengembangan backend, modul admin CMS, REST API, serta prototipe integrasi Midtrans Snap untuk Yayasan Pelita Bahagia Anak Nusantara.",
@@ -1172,6 +1247,9 @@ const ID: SiteDictionary = {
     id: "careercode",
     title: "CareerCode.id",
     badge: "Tugas konsep & pitch · bukan aplikasi yang dibangun",
+    cardTags: ["KONSEP PITCH", "MOTIONLAB"],
+    cardLine: "Perencanaan produk & proyeksi finansial 15 menit simulasi tes teknis.",
+    openPitchLabel: "Buka slide pitch & proyeksi finansial",
     period: "13 s.d. 23 Feb 2026",
     format: "Magang Digital Business MotionLab · pitch 15 menit (7m materi + 8m tanya jawab)",
     hook: "Konsep platform simulasi tes teknis untuk menekan kecemasan live-coding lulusan baru melalui Hybrid Feedback Engine.",
@@ -1415,8 +1493,8 @@ const ID: SiteDictionary = {
             statusLabel: "Tugas pitch",
             detail:
               "Menyampaikan pitch konsep produk & bisnis CareerCode.id berdurasi 15 menit (7m pemaparan + 8m tanya jawab).",
-            anchorHref: "#careercode",
-            anchorLabel: "Lihat #careercode",
+            anchorHref: "/id/work/careercode",
+            anchorLabel: "Buka pitch CareerCode",
           },
           {
             title: "03 · MotionHack 5.0",
@@ -1442,8 +1520,8 @@ const ID: SiteDictionary = {
             statusLabel: "Staf aktif",
             detail:
               "Menjalankan Public Relations, Social Media Management, Content Production, Promotional Campaigns, dan Media Partnerships.",
-            anchorHref: "#motionlab",
-            anchorLabel: "Buka galeri PR",
+            anchorHref: "/id/motionlab",
+            anchorLabel: "Buka panggung MotionLab",
           },
         ],
       },
@@ -1592,8 +1670,10 @@ const ID: SiteDictionary = {
     groupReels: "MotionLab reels (buka pemutar)",
     groupActions: "Aksi cepat & profil",
     switchLang: "Ganti bahasa ke English",
+    switchThemeLight: "Ganti tema ke Kertas Terang",
+    switchThemeDark: "Ganti tema ke Grafit Gelap",
     copyEmail: "Salin email (rizkyherly14@gmail.com)",
-    openCv: "Buka PDF CV placeholder",
+    openCv: "Buka Curriculum Vitae (PDF)",
   },
   notFound: {
     code: "404 · Catatan tidak ditemukan",

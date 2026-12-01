@@ -7,6 +7,11 @@ import { StickyFooter } from "./StickyFooter";
 import { Motion } from "./Motion";
 import type { ReactNode } from "react";
 
+const PaperRippleCanvas = dynamic(
+  () => import("./PaperRippleCanvas").then((m) => m.PaperRippleCanvas),
+  { ssr: false }
+);
+
 const CommandPalette = dynamic(
   () => import("./CommandPalette").then((m) => m.CommandPalette),
   { ssr: false }
@@ -20,13 +25,14 @@ const CinemaModal = dynamic(
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <UiProvider>
+      <PaperRippleCanvas />
       <Header />
       <div className="page-sheet">
         <main id="main" tabIndex={-1}>
           {children}
         </main>
+        <StickyFooter />
       </div>
-      <StickyFooter />
       <CommandPalette />
       <CinemaModal />
       <Motion />

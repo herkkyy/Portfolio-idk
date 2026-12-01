@@ -39,6 +39,8 @@ export interface ProjectCase {
   contextTag: string;
   badge?: string;
   role: string;
+  cardTags: [string, string];
+  cardLine: string;
   teamBoundary: string;
   hook: string;
   summary: string;
@@ -63,6 +65,9 @@ export interface PitchSpotlight {
   id: "careercode";
   title: string;
   badge: string;
+  cardTags: [string, string];
+  cardLine: string;
+  openPitchLabel: string;
   period: string;
   format: string;
   hook: string;
@@ -152,6 +157,14 @@ export interface SiteDictionary {
   meta: {
     title: string;
     description: string;
+    workTitle: string;
+    workDescription: string;
+    pitchTitle: string;
+    pitchDescription: string;
+    motionlabTitle: string;
+    motionlabDescription: string;
+    recordTitle: string;
+    recordDescription: string;
     aboutTitle: string;
     aboutDescription: string;
   };
@@ -161,6 +174,7 @@ export interface SiteDictionary {
     affiliation: string;
   };
   nav: {
+    home: string;
     work: string;
     pitch: string;
     motionlab: string;
@@ -170,6 +184,8 @@ export interface SiteDictionary {
     close: string;
     cmdk: string;
     skip: string;
+    themeLight: string;
+    themeDark: string;
   };
   hero: {
     fullName: string;
@@ -180,6 +196,19 @@ export interface SiteDictionary {
     primaryCta: string;
     secondaryCta: string;
     scrollHint: string;
+  };
+  approach: {
+    kicker: string;
+    statement: string;
+    accent: string;
+  };
+  workView: {
+    gridLabel: string;
+    wideLabel: string;
+    listLabel: string;
+    openCase: string;
+    openPitch: string;
+    allWorkCta: string;
   };
   principlesHeading: string;
   principlesMeta: string;
@@ -269,6 +298,8 @@ export interface SiteDictionary {
     groupReels: string;
     groupActions: string;
     switchLang: string;
+    switchThemeLight: string;
+    switchThemeDark: string;
     copyEmail: string;
     openCv: string;
   };

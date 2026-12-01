@@ -26,15 +26,17 @@ export const metadata: Metadata = {
     title: en.meta.title,
     description: en.meta.description,
     url: SITE_META.url,
+    images: ["/opengraph-image"],
   },
   twitter: {
     card: "summary_large_image",
     title: en.meta.title,
     description: en.meta.description,
+    images: ["/opengraph-image"],
   },
 };
 
-const bootFlags = `(function(){var d=document.documentElement;d.classList.add('js');if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)d.classList.add('motion');if(location.pathname==='/id'||location.pathname.indexOf('/id/')===0)d.lang='id';})();`;
+const bootFlags = `(function(){var d=document.documentElement;d.classList.add('js');if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)d.classList.add('motion');var t='dark';try{var s=localStorage.getItem('rh-theme');if(s==='light'||s==='dark')t=s;}catch(e){}d.dataset.theme=t;if(location.pathname==='/id'||location.pathname.indexOf('/id/')===0)d.lang='id';})();`;
 
 const personJsonLd = {
   "@context": "https://schema.org",
@@ -64,18 +66,44 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-theme="dark"
       className={`${displayFont.variable} ${monoFont.variable}`}
       suppressHydrationWarning
     >
       <head>
+        <meta name="theme-color" content="#1e1e1f" />
         <script dangerouslySetInnerHTML={{ __html: bootFlags }} />
       </head>
       <body>
-        <div id="curtain" aria-hidden="true">
-          <div className="curtain__panel">
-            <span className="curtain__label" data-curtain-label>
-              INDEX
+        {/* Initial Session Broadcast Veil (This Was Major style) */}
+        <div id="loader" className="major-veil" aria-hidden="true">
+          <div className="major-veil__center" data-loader-out>
+            <span className="major-veil__mark">HERKY.</span>
+            <span className="major-veil__sub">SESSION · INDEX</span>
+          </div>
+          <div className="major-veil__track">
+            <div className="major-veil__fill" data-veil-fill>
+              <span className="major-veil__pct" data-loader-count>
+                0 %
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Route-to-Route Broadcast Veil (This Was Major style) */}
+        <div id="curtain" className="major-veil major-veil--curtain" aria-hidden="true">
+          <div className="major-veil__center" data-curtain-center>
+            <span className="major-veil__mark">HERKY.</span>
+            <span className="major-veil__sub" data-curtain-label>
+              HOME · INDEX
             </span>
+          </div>
+          <div className="major-veil__track">
+            <div className="major-veil__fill" data-veil-fill>
+              <span className="major-veil__pct" data-veil-pct>
+                0 %
+              </span>
+            </div>
           </div>
         </div>
 

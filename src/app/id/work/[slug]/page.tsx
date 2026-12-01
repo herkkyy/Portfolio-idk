@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { CaseStudyView } from "@/components/views/CaseStudyView";
-import { getDictionary } from "@/data/site";
+import { getDictionary, SITE_META } from "@/data/site";
 
 export const dynamicParams = false;
 
@@ -26,10 +26,16 @@ export async function generateMetadata({
         id: `/id/work/${p.slug}`,
       },
     },
+    openGraph: {
+      title: `${p.title} | ${SITE_META.name}`,
+      description: p.hook,
+      url: `${SITE_META.url}/id/work/${p.slug}`,
+      images: ["/opengraph-image"],
+    },
   };
 }
 
-export default async function IdWorkCasePage({
+export default async function WorkCaseIdPage({
   params,
 }: {
   params: Promise<{ slug: string }>;

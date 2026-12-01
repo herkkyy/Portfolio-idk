@@ -12,22 +12,28 @@ export function CaseStudyView({ slug, lang }: { slug: string; lang: Lang }) {
   if (idx < 0) notFound();
 
   const project = dict.projects[idx];
-  const next = dict.projects[(idx + 1) % dict.projects.length];
+  const isLast = idx === dict.projects.length - 1;
+  const nextHref = isLast
+    ? prefixPath(lang, "/work/careercode")
+    : prefixPath(lang, `/work/${dict.projects[idx + 1].slug}`);
+  const nextTitle = isLast
+    ? `04 · ${dict.pitch.title}`
+    : `${dict.projects[idx + 1].index} · ${dict.projects[idx + 1].title}`;
   const L = dict.caseLabels;
 
   return (
-    <article className="case-article band--paper">
-      <Link href={prefixPath(lang, "#work")} className="case-back">
+    <article className="page-container case-article">
+      <Link href={prefixPath(lang, "/work")} className="case-back">
         <span aria-hidden="true">←</span>
         <span>
-          {L.backToWork} ({project.index} / 03)
+          {L.backToWork} ({project.index} / 04)
         </span>
       </Link>
 
-      <h1 className="case-head-title" data-split="lines" data-intro>
+      <h1 className="case-head-title" data-intro>
         {project.title}
       </h1>
-      <p className="case-head-sub">
+      <p className="case-head-sub" data-intro>
         {project.subtitle} · {project.summary}
       </p>
 
@@ -46,7 +52,7 @@ export function CaseStudyView({ slug, lang }: { slug: string; lang: Lang }) {
         </div>
       </div>
 
-      <div className="work-row__stack" style={{ marginTop: "1.25rem" }}>
+      <div className="stack-row" style={{ marginTop: "1.25rem" }}>
         {project.stack.map((s) => (
           <span key={s.name} className="stack-pill">
             {s.key ? <BrandIcon brand={s.key} size={14} /> : null}
@@ -156,7 +162,7 @@ export function CaseStudyView({ slug, lang }: { slug: string; lang: Lang }) {
                   data-fill
                 >
                   <span className="btn-fill__bg" aria-hidden="true" />
-                  <span>{lk.label} ↗</span>
+                  <span>{lk.label}</span>
                 </a>
               ))}
             </div>
@@ -164,17 +170,12 @@ export function CaseStudyView({ slug, lang }: { slug: string; lang: Lang }) {
         </section>
       </div>
 
-      <div className="case-next">
-        <span className="work-row__period">
-          {L.nextCase} · {next.index} / 03
-        </span>
-        <Link
-          href={prefixPath(lang, `/work/${next.slug}`)}
-          className="case-next__link"
-        >
-          {next.title} →
+      <footer className="case-next-bar" data-reveal="up">
+        <span>{L.nextCase}</span>
+        <Link href={nextHref} className="case-next-link">
+          {nextTitle}
         </Link>
-      </div>
+      </footer>
     </article>
   );
 }

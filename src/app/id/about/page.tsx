@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { AboutView } from "@/components/views/AboutView";
-import { getDictionary } from "@/data/site";
+import { getDictionary, SITE_META } from "@/data/site";
 
 const d = getDictionary("id");
 
@@ -14,8 +14,14 @@ export const metadata: Metadata = {
       id: "/id/about",
     },
   },
+  openGraph: {
+    title: `${d.meta.aboutTitle} | ${SITE_META.name}`,
+    description: d.meta.aboutDescription,
+    url: `${SITE_META.url}/id/about`,
+    images: ["/opengraph-image"],
+  },
 };
 
-export default function IdAboutPage() {
+export default function AboutIdPage() {
   return <AboutView lang="id" />;
 }

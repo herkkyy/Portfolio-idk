@@ -7,10 +7,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { getDictionary, prefixPath, SITE_META } from "@/data/site";
 import { scrollToTarget, leave, cleanup } from "@/engine";
 import { useUi } from "@/context/UiContext";
+import { swapLocalePath } from "./Header";
 import type { Lang } from "@/data/types";
 
 export function CommandPalette() {
-  const { cmdkOpen, setCmdkOpen, openReel } = useUi();
+  const { theme, toggleTheme, cmdkOpen, setCmdkOpen, openReel } = useUi();
   const pathname = usePathname() || "/";
   const router = useRouter();
   const lang: Lang =
@@ -33,14 +34,7 @@ export function CommandPalette() {
     router.push(href, { scroll: false });
   };
 
-  const switchHref =
-    lang === "en"
-      ? pathname === "/"
-        ? "/id"
-        : `/id${pathname}`
-      : pathname === "/id"
-      ? "/"
-      : pathname.replace(/^\/id/, "") || "/";
+  const switchHref = swapLocalePath(pathname, lang === "en" ? "id" : "en");
 
   return (
     <Dialog.Root open={cmdkOpen} onOpenChange={setCmdkOpen}>
@@ -82,6 +76,64 @@ export function CommandPalette() {
               </Command.Empty>
 
               <Command.Group
+                heading={dict.cmdk.groupNavigate}
+                className="cmdk-group"
+              >
+                <Command.Item
+                  value="Home Index Overview"
+                  onSelect={() => go(prefixPath(lang, "/"))}
+                  className="cmdk-item"
+                >
+                  <span className="cmdk-item__num">H</span>
+                  <span className="cmdk-item__main">{dict.nav.home}</span>
+                </Command.Item>
+                <Command.Item
+                  value="Work Rotary Wheel Projects Showcase"
+                  onSelect={() => go(prefixPath(lang, "/work"))}
+                  className="cmdk-item"
+                >
+                  <span className="cmdk-item__num">W</span>
+                  <span className="cmdk-item__main">
+                    {dict.nav.work} · {dict.workView.wheelLabel}
+                  </span>
+                </Command.Item>
+                <Command.Item
+                  value="CareerCode Pitch Assignment Deck Slides"
+                  onSelect={() => go(prefixPath(lang, "/work/careercode"))}
+                  className="cmdk-item"
+                >
+                  <span className="cmdk-item__num">04</span>
+                  <span className="cmdk-item__main">
+                    CareerCode.id · {dict.pitch.badge}
+                  </span>
+                </Command.Item>
+                <Command.Item
+                  value="MotionLab PR Video Stage Reels"
+                  onSelect={() => go(prefixPath(lang, "/motionlab"))}
+                  className="cmdk-item"
+                >
+                  <span className="cmdk-item__num">M</span>
+                  <span className="cmdk-item__main">{dict.nav.motionlab}</span>
+                </Command.Item>
+                <Command.Item
+                  value="Record Experience Ledger Organizations Teaching"
+                  onSelect={() => go(prefixPath(lang, "/record"))}
+                  className="cmdk-item"
+                >
+                  <span className="cmdk-item__num">R</span>
+                  <span className="cmdk-item__main">{dict.ledger.heading}</span>
+                </Command.Item>
+                <Command.Item
+                  value="About Profile Education Telkom University"
+                  onSelect={() => go(prefixPath(lang, "/about"))}
+                  className="cmdk-item"
+                >
+                  <span className="cmdk-item__num">A</span>
+                  <span className="cmdk-item__main">{dict.aboutPage.title}</span>
+                </Command.Item>
+              </Command.Group>
+
+              <Command.Group
                 heading={dict.cmdk.groupCases}
                 className="cmdk-group"
               >
@@ -97,49 +149,11 @@ export function CommandPalette() {
                       <strong>{p.title}</strong>
                       <small>{p.role}</small>
                     </span>
-                    <span className="cmdk-item__tag">{p.badge || p.period.split("·")[0]}</span>
+                    <span className="cmdk-item__tag">
+                      {p.badge || p.yearShort}
+                    </span>
                   </Command.Item>
                 ))}
-              </Command.Group>
-
-              <Command.Group
-                heading={dict.cmdk.groupNavigate}
-                className="cmdk-group"
-              >
-                <Command.Item
-                  value="Home Index Hero"
-                  onSelect={() => go(prefixPath(lang, "/"))}
-                  className="cmdk-item"
-                >
-                  <span className="cmdk-item__num">H</span>
-                  <span className="cmdk-item__main">Home index</span>
-                </Command.Item>
-                <Command.Item
-                  value="CareerCode Pitch Assignment #careercode"
-                  onSelect={() => go(prefixPath(lang, "#careercode"))}
-                  className="cmdk-item"
-                >
-                  <span className="cmdk-item__num">P</span>
-                  <span className="cmdk-item__main">
-                    CareerCode.id · {dict.pitch.badge}
-                  </span>
-                </Command.Item>
-                <Command.Item
-                  value="Experience Record Ledger Organizations Teaching"
-                  onSelect={() => go(prefixPath(lang, "#ledger"))}
-                  className="cmdk-item"
-                >
-                  <span className="cmdk-item__num">R</span>
-                  <span className="cmdk-item__main">{dict.ledger.heading}</span>
-                </Command.Item>
-                <Command.Item
-                  value="About Profile Education Telkom University"
-                  onSelect={() => go(prefixPath(lang, "/about"))}
-                  className="cmdk-item"
-                >
-                  <span className="cmdk-item__num">A</span>
-                  <span className="cmdk-item__main">{dict.aboutPage.title}</span>
-                </Command.Item>
               </Command.Group>
 
               <Command.Group
@@ -173,6 +187,23 @@ export function CommandPalette() {
                 className="cmdk-group"
               >
                 <Command.Item
+                  value="Toggle Theme Light Paper Dark Charcoal Mode"
+                  onSelect={() => {
+                    toggleTheme();
+                    setCmdkOpen(false);
+                  }}
+                  className="cmdk-item"
+                >
+                  <span className="cmdk-item__num">
+                    {theme === "dark" ? "☀" : "☾"}
+                  </span>
+                  <span className="cmdk-item__main">
+                    {theme === "dark"
+                      ? dict.cmdk.switchThemeLight
+                      : dict.cmdk.switchThemeDark}
+                  </span>
+                </Command.Item>
+                <Command.Item
                   value="Switch Language Bahasa Indonesia English"
                   onSelect={() => go(switchHref)}
                   className="cmdk-item"
@@ -202,7 +233,7 @@ export function CommandPalette() {
                   </span>
                 </Command.Item>
                 <Command.Item
-                  value="CV Resume Placeholder PDF Download"
+                  value="CV Resume PDF Download"
                   onSelect={() => {
                     setCmdkOpen(false);
                     window.open(SITE_META.cvUrl, "_blank", "noopener,noreferrer");

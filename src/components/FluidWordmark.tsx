@@ -49,28 +49,26 @@ void main() {
     energy += length(tr.zw) * falloff;
   }
 
-  // Subtle idle breathing ripple so the ink never freezes completely at rest
-  vec2 idlePos = vec2(0.5 + 0.34 * cos(uTime * 0.55), 0.52 + 0.2 * sin(uTime * 0.8));
+  vec2 idlePos = vec2(0.5 + 0.32 * cos(uTime * 0.52), 0.52 + 0.18 * sin(uTime * 0.76));
   vec2 idleDiff = (uv - idlePos) * vec2(aspect, 1.0);
   float idleFall = exp(-dot(idleDiff, idleDiff) * 20.0);
-  vec2 idleWave = vec2(sin(uTime * 1.4 + uv.y * 9.0), cos(uTime * 1.1 + uv.x * 7.0)) * 0.0038 * idleFall;
+  vec2 idleWave = vec2(sin(uTime * 1.35 + uv.y * 9.0), cos(uTime * 1.08 + uv.x * 7.0)) * 0.0032 * idleFall;
 
   vec2 flow = clamp(disp * 0.085 + idleWave, vec2(-0.065), vec2(0.065));
-  float fringe = clamp(energy * 0.022 + idleFall * 0.0022, 0.0, 0.018);
+  float fringe = clamp(energy * 0.022 + idleFall * 0.002, 0.0, 0.018);
 
   float aC = texture2D(tText, clamp(uv - flow, 0.002, 0.998)).a;
   float aR = texture2D(tText, clamp(uv - flow * 1.32 + vec2(fringe, 0.0), 0.002, 0.998)).a;
   float aB = texture2D(tText, clamp(uv - flow * 0.72 - vec2(fringe, 0.0), 0.002, 0.998)).a;
 
-  float stir = clamp(energy * 2.6 + idleFall * 0.28, 0.0, 1.0);
+  float stir = clamp(energy * 2.6 + idleFall * 0.25, 0.0, 1.0);
 
   vec3 col = uInk * aC;
   float blueEdge = max(0.0, aB - aC * 0.82) * (0.55 + 0.45 * stir);
   float warmEdge = max(0.0, aR - aC * 0.84) * (0.5 + 0.5 * stir);
 
   if (uOutline > 0.5) {
-    // Footer mode: outlined ink that floods with cobalt/vermilion where stirred
-    float fillMix = clamp(energy * 2.2 + idleFall * 0.22, 0.0, 0.92);
+    float fillMix = clamp(energy * 2.2 + idleFall * 0.2, 0.0, 0.92);
     float bodyAlpha = texture2D(tText, clamp(uv - flow, 0.002, 0.998)).r;
     col = mix(uInk * aC, mix(uCobalt, uVermilion, clamp(warmEdge * 2.5, 0.0, 1.0)), fillMix * bodyAlpha);
     float outAlpha = clamp(max(aC, bodyAlpha * fillMix) + blueEdge + warmEdge, 0.0, 1.0);
@@ -86,7 +84,7 @@ void main() {
 `;
 
 export function FluidWordmark({
-  text = "RIZKY HERLY",
+  text = "HERKY.",
   variant = "hero",
   srText,
 }: FluidWordmarkProps) {
@@ -133,6 +131,12 @@ export function FluidWordmark({
         const trails = Array.from({ length: 6 }, () => new Vec4(-2, -2, 0, 0));
         const isFooter = variant === "footer";
 
+        const getInkColor = (): [number, number, number] => {
+          if (isFooter) return [0.953, 0.941, 0.906];
+          const isLight = document.documentElement.dataset.theme === "light";
+          return isLight ? [0.086, 0.086, 0.092] : [0.961, 0.957, 0.945];
+        };
+
         const program = new Program(gl, {
           vertex: VERT,
           fragment: FRAG,
@@ -144,9 +148,7 @@ export function FluidWordmark({
             uTime: { value: 0 },
             uRes: { value: new Vec2(1, 1) },
             uTrail: { value: trails },
-            uInk: {
-              value: isFooter ? [0.953, 0.941, 0.906] : [0.071, 0.071, 0.071],
-            },
+            uInk: { value: getInkColor() },
             uCobalt: { value: [0.145, 0.255, 1.0] },
             uVermilion: { value: [1.0, 0.357, 0.18] },
             uOutline: { value: isFooter ? 1 : 0 },
@@ -156,9 +158,8 @@ export function FluidWordmark({
         const mesh = new Mesh(gl, { geometry: new Triangle(gl), program });
 
         const paintText = () => {
-          const rect = wrap.getBoundingClientRect();
-          const w = Math.max(320, Math.round(rect.width));
-          const h = Math.max(84, Math.round(rect.height));
+          const w = Math.max(280, Math.round(wrap.offsetWidth || 640));
+          const h = Math.max(76, Math.round(wrap.offsetHeight || 150));
           const dpr = Math.min(window.devicePixelRatio || 1, 2);
           renderer.setSize(w, h);
           program.uniforms.uRes.value.set(w, h);
@@ -173,60 +174,30 @@ export function FluidWordmark({
               .getPropertyValue("--font-display")
               .trim() || "sans-serif";
 
-          const stacked = w < 620;
-          if (stacked) {
-            const parts = text.split(" ");
-            let fs = Math.min(h * 0.45, w * 0.42);
-            tctx.font = `800 ${fs}px ${fam}, sans-serif`;
-            const widest = Math.max(
-              ...parts.map((p) => tctx.measureText(p).width)
-            );
-            if (widest > 0) fs = Math.min(h * 0.46, fs * ((w * 0.96) / widest));
-            tctx.font = `800 ${fs}px ${fam}, sans-serif`;
-            tctx.textBaseline = "middle";
-            tctx.textAlign = "left";
-            parts.forEach((p, idx) => {
-              const py = h * (idx === 0 ? 0.3 : 0.74);
-              if (isFooter) {
-                tctx.save();
-                tctx.lineJoin = "round";
-                tctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
-                tctx.lineWidth = Math.max(3.2, fs * 0.032);
-                tctx.strokeText(p, 2, py);
-                tctx.globalCompositeOperation = "destination-out";
-                tctx.fillStyle = "#ffffff";
-                tctx.fillText(p, 2, py);
-                tctx.restore();
-              } else {
-                tctx.fillStyle = "#ffffff";
-                tctx.fillText(p, 2, py);
-              }
-            });
+          let fs = Math.min(h * 0.82, w * 0.28);
+          tctx.font = `800 ${fs}px ${fam}, sans-serif`;
+          const measured = tctx.measureText(text).width;
+          if (measured > 0) fs *= (w * 0.96) / measured;
+          fs = Math.min(fs, h * 0.86);
+          tctx.font = `800 ${fs}px ${fam}, sans-serif`;
+          tctx.textBaseline = "middle";
+          tctx.textAlign = "center";
+
+          if (isFooter) {
+            tctx.save();
+            tctx.lineJoin = "round";
+            tctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
+            tctx.lineWidth = Math.max(3.2, fs * 0.028);
+            tctx.strokeText(text, w * 0.5, h * 0.54);
+            tctx.globalCompositeOperation = "destination-out";
+            tctx.fillStyle = "#ffffff";
+            tctx.fillText(text, w * 0.5, h * 0.54);
+            tctx.restore();
           } else {
-            let fs = Math.min(h * 0.78, w * 0.165);
-            tctx.font = `800 ${fs}px ${fam}, sans-serif`;
-            const measured = tctx.measureText(text).width;
-            if (measured > 0) fs *= (w * 0.985) / measured;
-            fs = Math.min(fs, h * 0.84);
-            tctx.font = `800 ${fs}px ${fam}, sans-serif`;
-            tctx.textBaseline = "middle";
-            tctx.textAlign = "left";
-            if (isFooter) {
-              // Outer-only silhouette stroke: punch out interior so variable-font crossbars never show seams
-              tctx.save();
-              tctx.lineJoin = "round";
-              tctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
-              tctx.lineWidth = Math.max(3.4, fs * 0.028);
-              tctx.strokeText(text, w * 0.006, h * 0.54);
-              tctx.globalCompositeOperation = "destination-out";
-              tctx.fillStyle = "#ffffff";
-              tctx.fillText(text, w * 0.006, h * 0.54);
-              tctx.restore();
-            } else {
-              tctx.fillStyle = "#ffffff";
-              tctx.fillText(text, w * 0.005, h * 0.54);
-            }
+            tctx.fillStyle = "#ffffff";
+            tctx.fillText(text, w * 0.5, h * 0.54);
           }
+
           tex.needsUpdate = true;
           wrap.classList.add("is-gl-ready");
         };
@@ -267,6 +238,16 @@ export function FluidWordmark({
 
         const ro = new ResizeObserver(() => paintText());
         ro.observe(wrap);
+
+        const mo = new MutationObserver(() => {
+          const nextInk = getInkColor();
+          program.uniforms.uInk.value = nextInk;
+        });
+        mo.observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: ["data-theme"],
+        });
+
         window.addEventListener("pointermove", onMove, { passive: true });
 
         const tick = (time: number) => {
@@ -285,11 +266,12 @@ export function FluidWordmark({
           window.removeEventListener("pointermove", onMove);
           io.disconnect();
           ro.disconnect();
+          mo.disconnect();
           wrap.classList.remove("is-gl-ready");
           host.innerHTML = "";
         };
       } catch {
-        // Graceful fallback: static HTML wordmark stays visible
+        // Static DOM wordmark stays visible if WebGL is unavailable
       }
     })();
 

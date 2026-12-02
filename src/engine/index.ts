@@ -9,7 +9,6 @@ import { prefersReducedMotion } from "./env";
 
 export { onScroll, scrollState, scrollToTarget, stopScroll, startScroll } from "./scroll";
 export { setTransition } from "./transition";
-export { setLoaderFormat, setLoaderExit } from "./loader";
 export { ease, isTouch, isMobile, prefersReducedMotion } from "./env";
 
 export type PageFn = (page: {
@@ -58,7 +57,7 @@ function initPage() {
   });
   ready = true;
   pageFns.forEach(runPageFn);
-  gsap.delayedCall(0.02, () => ScrollTrigger.refresh());
+  gsap.delayedCall(0.03, () => ScrollTrigger.refresh());
 }
 
 export async function boot(setup?: () => void) {

@@ -52,16 +52,17 @@ export function StickyFooter() {
             data-fill
           >
             <span className="btn-fill__bg" aria-hidden="true" />
-            <span>{dict.footer.backTop} ↑</span>
+            <span>{dict.footer.backTop}</span>
           </button>
         </div>
 
         <div className="sticky-foot__cols">
           <div className="sticky-foot__col">
             <span className="sticky-foot__head">{dict.footer.colIndex}</span>
-            <Link href={prefixPath(lang, "#work")}>{dict.nav.work}</Link>
-            <Link href={prefixPath(lang, "#careercode")}>{dict.nav.pitch}</Link>
-            <Link href={prefixPath(lang, "#motionlab")}>{dict.nav.motionlab}</Link>
+            <Link href={prefixPath(lang, "/work")}>{dict.nav.work}</Link>
+            <Link href={prefixPath(lang, "/work/careercode")}>{dict.nav.pitch}</Link>
+            <Link href={prefixPath(lang, "/motionlab")}>{dict.nav.motionlab}</Link>
+            <Link href={prefixPath(lang, "/record")}>{dict.nav.ledger}</Link>
             <Link href={prefixPath(lang, "/about")}>{dict.nav.about}</Link>
           </div>
 

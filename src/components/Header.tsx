@@ -7,6 +7,7 @@ import { gsap } from "gsap";
 import { scrollToTarget } from "@/engine";
 import { getDictionary, prefixPath, SITE_META } from "@/data/site";
 import { useUi } from "@/context/UiContext";
+import { LogoOdometer } from "./LogoOdometer";
 import type { Lang } from "@/data/types";
 
 function detectLang(pathname: string): Lang {
@@ -15,14 +16,18 @@ function detectLang(pathname: string): Lang {
 
 const KNOWN_EN_PATHS = new Set([
   "/",
-  "/about",
+  "/work",
   "/work/obatin",
   "/work/warehouse-track",
   "/work/pelita-bahagia",
+  "/work/careercode",
+  "/motionlab",
+  "/record",
+  "/about",
 ]);
 
-function swapLocalePath(pathname: string, target: Lang): string {
-  const clean = pathname || "/";
+export function swapLocalePath(pathname: string, target: Lang): string {
+  const clean = (pathname || "/").split("?")[0].split("#")[0];
   const baseEn =
     clean === "/id"
       ? "/"
@@ -42,13 +47,29 @@ export function Header() {
   const pathname = usePathname() || "/";
   const lang = detectLang(pathname);
   const dict = getDictionary(lang);
-  const { setCmdkOpen } = useUi();
+  const { theme, toggleTheme, setCmdkOpen } = useUi();
 
-  const [away, setAway] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [hoveredKey, setHoveredKey] = useState<string | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [homeSectionKey, setHomeSectionKey] = useState<string>("work");
+  const [hoveredState, setHoveredState] = useState<{
+    path: string;
+    key: string | null;
+  }>({ path: pathname, key: null });
+  const [menuState, setMenuState] = useState<{ path: string; open: boolean }>({
+    path: pathname,
+    open: false,
+  });
+
+  const hoveredKey = hoveredState.path === pathname ? hoveredState.key : null;
+  const menuOpen = menuState.path === pathname ? menuState.open : false;
+
+  const setHoveredKey = (key: string | null) =>
+    setHoveredState({ path: pathname, key });
+  const setMenuOpen = (next: boolean | ((prev: boolean) => boolean)) =>
+    setMenuState((prev) => {
+      const curOpen = prev.path === pathname ? prev.open : false;
+      const val = typeof next === "function" ? next(curOpen) : next;
+      return { path: pathname, open: val };
+    });
   const [blobStyle, setBlobStyle] = useState<{
     x: number;
     w: number;
@@ -62,34 +83,43 @@ export function Header() {
   const menuBtnRef = useRef<HTMLButtonElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
 
-  const isHome = pathname === "/" || pathname === "/id";
-  const isAbout = pathname.endsWith("/about");
-  const isWorkCase = pathname.includes("/work/");
+  const baseEn =
+    pathname === "/id"
+      ? "/"
+      : pathname.startsWith("/id/")
+      ? pathname.slice(3) || "/"
+      : pathname;
+
+  const isHome = baseEn === "/";
+  const isWork = baseEn === "/work" || baseEn.startsWith("/work/");
+  const isMotionLab = baseEn === "/motionlab";
+  const isRecord = baseEn === "/record";
+  const isAbout = baseEn === "/about";
 
   const navItems = [
     {
-      key: "work",
-      label: dict.nav.work,
-      href: prefixPath(lang, "#work"),
-      active: isWorkCase,
+      key: "home",
+      label: dict.nav.home,
+      href: prefixPath(lang, "/"),
+      active: isHome,
     },
     {
-      key: "pitch",
-      label: dict.nav.pitch,
-      href: prefixPath(lang, "#careercode"),
-      active: false,
+      key: "work",
+      label: dict.nav.work,
+      href: prefixPath(lang, "/work"),
+      active: isWork,
     },
     {
       key: "motionlab",
       label: dict.nav.motionlab,
-      href: prefixPath(lang, "#motionlab"),
-      active: false,
+      href: prefixPath(lang, "/motionlab"),
+      active: isMotionLab,
     },
     {
-      key: "ledger",
+      key: "record",
       label: dict.nav.ledger,
-      href: prefixPath(lang, "#ledger"),
-      active: false,
+      href: prefixPath(lang, "/record"),
+      active: isRecord,
     },
     {
       key: "about",
@@ -99,86 +129,45 @@ export function Header() {
     },
   ];
 
-  const activeKey =
-    hoveredKey ||
-    navItems.find((i) => i.active)?.key ||
-    (isHome ? homeSectionKey : null);
+  const activeKey = hoveredKey || navItems.find((i) => i.active)?.key || "home";
 
   useLayoutEffect(() => {
-    const navEl = navRef.current;
-    const targetEl = activeKey ? linkRefs.current[activeKey] : null;
-    if (!navEl || !targetEl) {
-      setBlobStyle((s) => ({ ...s, show: false }));
-      return;
-    }
-    const nr = navEl.getBoundingClientRect();
-    const tr = targetEl.getBoundingClientRect();
-    setBlobStyle({
-      x: tr.left - nr.left,
-      w: tr.width,
-      show: tr.width > 0,
-    });
+    const measure = () => {
+      const navEl = navRef.current;
+      const targetEl = activeKey ? linkRefs.current[activeKey] : null;
+      if (!navEl || !targetEl) {
+        setBlobStyle((s) => ({ ...s, show: false }));
+        return;
+      }
+      const nr = navEl.getBoundingClientRect();
+      const tr = targetEl.getBoundingClientRect();
+      setBlobStyle({
+        x: tr.left - nr.left,
+        w: tr.width,
+        show: tr.width > 0,
+      });
+    };
+    measure();
+    window.addEventListener("resize", measure, { passive: true });
+    return () => window.removeEventListener("resize", measure);
   }, [activeKey, lang, pathname]);
 
-  // Single-clock hide-on-scroll + frosted surface + active section sync on gsap.ticker
   useEffect(() => {
-    let anchorY = window.scrollY;
-    let isAwayLocal = false;
-    let isScrolledLocal = window.scrollY > 44;
-    let lastSecKey = "work";
-    setScrolled(isScrolledLocal);
-
-    const tickScroll = () => {
-      const y = window.scrollY;
-      const nextScrolled = y > 44;
-      if (nextScrolled !== isScrolledLocal) {
-        isScrolledLocal = nextScrolled;
-        setScrolled(nextScrolled);
-      }
-
-      if (y <= 56) {
-        anchorY = y;
-        if (isAwayLocal) {
-          isAwayLocal = false;
-          setAway(false);
-        }
-      } else if (!isAwayLocal) {
-        if (y < anchorY) anchorY = y;
-        if (y > anchorY + 12 && y > 84) {
-          isAwayLocal = true;
-          anchorY = y;
-          setAway(true);
-        }
-      } else {
-        if (y > anchorY) anchorY = y;
-        if (y < anchorY - 240) {
-          isAwayLocal = false;
-          anchorY = y;
-          setAway(false);
-        }
-      }
-
-      if (isHome) {
-        const probe = y + window.innerHeight * 0.38;
-        const ledgerEl = document.getElementById("ledger");
-        const motionEl = document.getElementById("motionlab");
-        const pitchEl = document.getElementById("careercode");
-        let nextKey = "work";
-        if (ledgerEl && probe >= ledgerEl.offsetTop) nextKey = "ledger";
-        else if (motionEl && probe >= motionEl.offsetTop) nextKey = "motionlab";
-        else if (pitchEl && probe >= pitchEl.offsetTop) nextKey = "pitch";
-        if (nextKey !== lastSecKey) {
-          lastSecKey = nextKey;
-          setHomeSectionKey(nextKey);
-        }
+    let isScrolledLocal = false;
+    const onScroll = () => {
+      const next = window.scrollY > 36;
+      if (next !== isScrolledLocal) {
+        isScrolledLocal = next;
+        setScrolled(next);
       }
     };
-
-    gsap.ticker.add(tickScroll);
+    const raf = requestAnimationFrame(onScroll);
+    window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
-      gsap.ticker.remove(tickScroll);
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll);
     };
-  }, [isHome]);
+  }, []);
 
   useEffect(() => {
     const fmt = new Intl.DateTimeFormat("en-GB", {
@@ -220,32 +209,13 @@ export function Header() {
         e.preventDefault();
         setCmdkOpen(true);
       } else if (e.key === "Escape" && menuOpen) {
-        setMenuOpen(false);
+        setMenuState({ path: pathname, open: false });
         menuBtnRef.current?.focus();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [menuOpen, setCmdkOpen]);
-
-  useEffect(() => {
-    setMenuOpen(false);
-    setAway(false);
-    setHoveredKey(null);
-    setHomeSectionKey("work");
-  }, [pathname]);
-
-  useEffect(() => {
-    const onPop = () => {
-      setHoveredKey(null);
-      setMenuOpen(false);
-      setAway(window.scrollY > 84);
-      setScrolled(window.scrollY > 44);
-      setHomeSectionKey("work");
-    };
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, []);
+  }, [menuOpen, pathname, setCmdkOpen]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -258,14 +228,10 @@ export function Header() {
   return (
     <>
       <a className="skip-link" href="#main">
-        {lang === "id" ? "Langsung ke konten utama" : "Skip to content"}
+        {dict.nav.skip}
       </a>
 
-      <header
-        className={`site-header ${scrolled ? "is-scrolled" : ""} ${
-          away && !menuOpen ? "is-away" : ""
-        }`}
-      >
+      <header className={`site-header ${scrolled ? "is-scrolled" : ""}`}>
         <div className="hud-strip" aria-label="System telemetry">
           <span className="hud-chip">
             <span className="hud-k">{dict.hud.city}::</span>
@@ -290,6 +256,7 @@ export function Header() {
           <Link
             href={prefixPath(lang, "/")}
             className="bar-brand"
+            aria-label={`${SITE_META.name} (${dict.nav.home})`}
             onClick={(e) => {
               if (isHome) {
                 e.preventDefault();
@@ -297,54 +264,67 @@ export function Header() {
               }
             }}
           >
-            <span className="bar-brand__mark">{SITE_META.handle}</span>
-            <span className="sr-only"> {SITE_META.name}</span>
+            <LogoOdometer pathname={pathname} lang={lang} />
           </Link>
 
-          <nav
-            ref={navRef}
-            className="bar-nav"
-            aria-label="Primary"
-            onMouseLeave={() => setHoveredKey(null)}
-          >
-            <span
-              className="bar-nav__blob"
-              aria-hidden="true"
-              style={{
-                width: `${blobStyle.w}px`,
-                transform: `translateX(${blobStyle.x}px)`,
-                opacity: blobStyle.show ? 1 : 0,
-              }}
-            />
-            {navItems.map((item) => {
-              const isLit = activeKey === item.key;
-              return (
-                <Link
-                  key={item.key}
-                  ref={(el) => {
-                    linkRefs.current[item.key] = el;
-                  }}
-                  href={item.href}
-                  className={`bar-nav__link ${isLit ? "is-lit" : ""}`}
-                  aria-current={item.active ? "page" : undefined}
-                  onMouseEnter={() => setHoveredKey(item.key)}
-                  onFocus={() => setHoveredKey(item.key)}
-                >
-                  <span className="bar-nav__text">{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
+          <div className="bar-center">
+            <nav
+              ref={navRef}
+              className="bar-nav"
+              aria-label="Primary"
+              onMouseLeave={() => setHoveredKey(null)}
+            >
+              <span
+                className="bar-nav__blob"
+                aria-hidden="true"
+                style={{
+                  width: `${blobStyle.w}px`,
+                  transform: `translateX(${blobStyle.x}px)`,
+                  opacity: blobStyle.show ? 1 : 0,
+                }}
+              />
+              {navItems.map((item) => {
+                const isLit = activeKey === item.key;
+                return (
+                  <Link
+                    key={item.key}
+                    ref={(el) => {
+                      linkRefs.current[item.key] = el;
+                    }}
+                    href={item.href}
+                    className={`bar-nav__link ${isLit ? "is-lit" : ""}`}
+                    aria-current={item.active ? "page" : undefined}
+                    onMouseEnter={() => setHoveredKey(item.key)}
+                    onFocus={() => setHoveredKey(item.key)}
+                  >
+                    <span className="roll-text" data-text={item.label}>
+                      <span>{item.label}</span>
+                    </span>
+                  </Link>
+                );
+              })}
+            </nav>
+
+            <button
+              type="button"
+              onClick={() => setCmdkOpen(true)}
+              className="bar-pill bar-pill--cmdk"
+              aria-label={`${dict.nav.cmdk} (Command K)`}
+              aria-keyshortcuts="Meta+K Control+K"
+            >
+              <kbd className="bar-kbd">⌘K</kbd>
+            </button>
+          </div>
 
           <div className="bar-actions">
             <Link
               href={switchHref}
               prefetch={false}
               className="bar-pill bar-pill--lang"
-              title={
+              aria-label={
                 lang === "en"
                   ? "Switch language to Bahasa Indonesia"
-                  : "Switch language to English"
+                  : "Ganti bahasa ke Bahasa Inggris"
               }
             >
               <span className={lang === "en" ? "is-current" : ""}>EN</span>
@@ -354,12 +334,30 @@ export function Header() {
 
             <button
               type="button"
-              onClick={() => setCmdkOpen(true)}
-              className="bar-pill bar-pill--cmdk"
-              aria-keyshortcuts="Meta+K Control+K"
+              onClick={toggleTheme}
+              className="bar-pill bar-pill--theme"
+              aria-label={
+                theme === "dark" ? dict.nav.themeLight : dict.nav.themeDark
+              }
+              aria-pressed={theme === "light"}
             >
-              <span>{dict.nav.cmdk}</span>
-              <kbd className="bar-kbd">⌘K</kbd>
+              <span
+                className={`theme-glyph ${theme === "light" ? "is-on" : ""}`}
+                aria-hidden="true"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                  <circle cx="12" cy="12" r="4.2" />
+                  <path d="M12 2.5v2.4M12 19.1v2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M2.5 12h2.4M19.1 12h2.4M4.9 19.1l1.7-1.7M17.4 6.6l1.7-1.7" />
+                </svg>
+              </span>
+              <span
+                className={`theme-glyph ${theme === "dark" ? "is-on" : ""}`}
+                aria-hidden="true"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                  <path d="M20.4 14.8A8.5 8.5 0 0 1 9.2 3.6a8.5 8.5 0 1 0 11.2 11.2Z" />
+                </svg>
+              </span>
             </button>
 
             <button
@@ -375,6 +373,21 @@ export function Header() {
           </div>
         </div>
       </header>
+
+      <aside className="edge-files" aria-label="Quick index">
+        <Link
+          href={prefixPath(lang, "/work")}
+          className={`edge-file ${isWork ? "is-current" : ""}`}
+        >
+          FILE::{lang === "id" ? "KARYA" : "WORK"}
+        </Link>
+        <Link
+          href={prefixPath(lang, "/motionlab")}
+          className={`edge-file ${isMotionLab ? "is-current" : ""}`}
+        >
+          FILE::MOTIONLAB
+        </Link>
+      </aside>
 
       <div
         id="mobile-menu-overlay"
@@ -398,19 +411,39 @@ export function Header() {
                 </Link>
               </li>
             ))}
+            <li>
+              <Link
+                href={prefixPath(lang, "/work/careercode")}
+                className={`mobile-menu__link ${
+                  baseEn === "/work/careercode" ? "is-active" : ""
+                }`}
+                onClick={() => setMenuOpen(false)}
+              >
+                {dict.nav.pitch}
+              </Link>
+            </li>
           </ul>
 
           <div className="mobile-menu__foot">
-            <button
-              type="button"
-              className="mobile-menu__cmdk"
-              onClick={() => {
-                setMenuOpen(false);
-                setCmdkOpen(true);
-              }}
-            >
-              {dict.nav.cmdk} (⌘K)
-            </button>
+            <div className="mobile-menu__tools">
+              <button
+                type="button"
+                className="mobile-menu__cmdk"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setCmdkOpen(true);
+                }}
+              >
+                {dict.nav.cmdk} (⌘K)
+              </button>
+              <button
+                type="button"
+                className="mobile-menu__cmdk"
+                onClick={toggleTheme}
+              >
+                {theme === "dark" ? dict.nav.themeLight : dict.nav.themeDark}
+              </button>
+            </div>
             <div className="mobile-menu__socials">
               <a href={`mailto:${SITE_META.email}`}>{SITE_META.email}</a>
               <a href={SITE_META.github} target="_blank" rel="noopener noreferrer">

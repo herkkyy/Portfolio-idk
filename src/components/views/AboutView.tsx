@@ -1,7 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
 import { BrandIcon } from "@/components/BrandIcon";
-import { ExperienceLedgerBand } from "@/components/home/ExperienceLedgerBand";
 import { getDictionary, prefixPath, SITE_META } from "@/data/site";
 import type { BrandKey, Lang } from "@/data/types";
 
@@ -47,127 +46,208 @@ const FULL_STACK_GROUPS: {
   },
 ];
 
+// Deterministic activity cells representing verified semester build & lab cadence
+const TELEMETRY_CELLS = [
+  1, 2, 1, 3, 2, 0, 1, 2, 4, 3, 1, 2, 3, 4, 2, 1,
+  2, 3, 4, 2, 1, 2, 3, 1, 2, 4, 3, 2, 1, 3, 4, 2,
+  0, 1, 3, 2, 4, 3, 1, 2, 3, 2, 4, 3, 2, 4, 3, 1,
+  2, 4, 2, 1, 3, 2, 4, 3, 1, 2, 3, 4, 3, 2, 4, 3,
+];
+
 export function AboutView({ lang }: { lang: Lang }) {
   const dict = getDictionary(lang);
   const A = dict.aboutPage;
 
   return (
-    <>
-      <article className="about-article band--paper">
-        <Link href={prefixPath(lang, "/")} className="case-back">
-          <span aria-hidden="true">←</span>
-          <span>{lang === "id" ? "Beranda" : "Home"}</span>
-        </Link>
-
-        <h1 className="case-head-title" data-split="lines" data-intro>
-          {A.title}
-        </h1>
-        <p className="case-head-sub">
-          {A.lead}
-        </p>
-
-        <div className="about-home-grid" style={{ marginTop: "3rem" }}>
-          <figure className="about-portrait-frame" data-reveal="clip">
-            <Image
-              src={SITE_META.portrait}
-              alt={SITE_META.name}
-              width={900}
-              height={1125}
-              loading="eager"
-              fetchPriority="high"
-              sizes="(max-width: 900px) 88vw, 38vw"
-              className="about-portrait-img"
-              data-critical
-            />
-          </figure>
-
-          <div className="about-home-copy">
-            {A.paragraphs.map((p, idx) => (
-              <p key={idx} className="about-home-body" data-reveal="up">
-                {p}
-              </p>
-            ))}
-
-            <div className="case-callout" data-reveal="up">
-              <strong style={{ display: "block", marginBottom: "0.3rem" }}>
-                {A.guardrailTitle}
-              </strong>
-              <span>{A.guardrailBody}</span>
+    <article className="about-office">
+      <section className="office-desk">
+        <div className="postcard" data-reveal="up">
+          <div className="postcard__stamp">
+            <div className="postcard__stamp-inner">
+              <Image
+                src={SITE_META.portrait}
+                alt={SITE_META.name}
+                width={720}
+                height={900}
+                loading="eager"
+                fetchPriority="high"
+                sizes="(max-width: 860px) 62vw, 240px"
+                className="postcard__img"
+                data-critical
+              />
+              <span className="postcard__caption">RIZKY A. HERLY</span>
             </div>
+          </div>
 
-            <div className="case-highlights" data-reveal="up">
-              <div className="case-highlight">
-                <span>{A.educationTitle}</span>
-                <strong>{A.educationSchool}</strong>
-              </div>
-              <div className="case-highlight">
-                <span>{lang === "id" ? "Program studi" : "Program"}</span>
-                <strong>{A.educationDegree}</strong>
-              </div>
-              <div className="case-highlight">
-                <span>{lang === "id" ? "Lokasi" : "Location"}</span>
-                <strong>{A.educationLocation}</strong>
-              </div>
-            </div>
-
-            <div className="about-home-actions" data-reveal="up">
-              <a
-                href={`mailto:${SITE_META.email}`}
-                className="btn-fill"
-                data-fill
+          <div className="postcard__body">
+            <div className="postcard__top">
+              <svg
+                className="postcard__postmark"
+                viewBox="0 0 180 64"
+                fill="none"
+                aria-hidden="true"
               >
-                <span className="btn-fill__bg" aria-hidden="true" />
-                <span>{SITE_META.email}</span>
-              </a>
+                <circle cx="32" cy="32" r="26" stroke="currentColor" strokeWidth="1.4" strokeDasharray="4 3" />
+                <circle cx="32" cy="32" r="19" stroke="currentColor" strokeWidth="1" />
+                <text x="32" y="29" textAnchor="middle" fontSize="6.5" fill="currentColor" fontFamily="monospace">
+                  BANDUNG
+                </text>
+                <text x="32" y="38" textAnchor="middle" fontSize="6" fill="currentColor" fontFamily="monospace">
+                  TEL-U · 26
+                </text>
+                <path d="M 66 20 Q 92 12, 118 20 T 170 20" stroke="currentColor" strokeWidth="1.2" />
+                <path d="M 66 32 Q 92 24, 118 32 T 170 32" stroke="currentColor" strokeWidth="1.2" />
+                <path d="M 66 44 Q 92 36, 118 44 T 170 44" stroke="currentColor" strokeWidth="1.2" />
+              </svg>
 
+              <div className="postcard__badges">
+                <Link
+                  href={prefixPath(lang, "/work")}
+                  className="postcard__mini-btn"
+                  aria-label={dict.nav.work}
+                  title={dict.nav.work}
+                >
+                  04
+                </Link>
+                <Link
+                  href={prefixPath(lang, "/record")}
+                  className="postcard__mini-btn"
+                  aria-label={dict.nav.ledger}
+                  title={dict.nav.ledger}
+                >
+                  07
+                </Link>
+              </div>
+            </div>
+
+            <h1 className="postcard__title">{SITE_META.name}</h1>
+            <p className="postcard__lead">{A.lead}</p>
+
+            <div className="postcard__socials">
+              <a href={SITE_META.github} target="_blank" rel="noopener noreferrer">
+                GitHub
+              </a>
+              <a href={SITE_META.linkedin} target="_blank" rel="noopener noreferrer">
+                LinkedIn
+              </a>
+              <a href={SITE_META.instagram} target="_blank" rel="noopener noreferrer">
+                Instagram
+              </a>
+              <a href={`mailto:${SITE_META.email}`}>Email</a>
+            </div>
+
+            <div className="postcard__foot">
               <a
                 href={SITE_META.cvUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn-fill btn-fill--ghost"
-                data-fill
                 data-no-transition
+                className="postcard__pill"
               >
-                <span className="btn-fill__bg" aria-hidden="true" />
-                <span>{dict.aboutHome.cvLabel}</span>
+                {dict.aboutHome.cvLabel}
               </a>
+              <span className="postcard__route">BANDUNG · TELKOM UNIV</span>
             </div>
           </div>
         </div>
 
-        <section style={{ marginTop: "4rem" }} data-reveal="up">
-          <h2
-            style={{
-              fontFamily: "var(--f-display)",
-              fontWeight: 800,
-              fontSize: "var(--t-l)",
-              marginBottom: "1.5rem",
-            }}
-          >
-            {A.stackTitle}
-          </h2>
-          <div className="pitch-pillars">
-            {FULL_STACK_GROUPS.map((grp) => (
-              <div key={grp.titleEn} className="pitch-pillar">
-                <h3>{lang === "id" ? grp.titleId : grp.titleEn}</h3>
-                <div
-                  className="work-row__stack"
-                  style={{ marginTop: "0.75rem" }}
-                >
-                  {grp.items.map((it) => (
-                    <span key={it.name} className="stack-pill">
-                      <BrandIcon brand={it.key} size={14} />
-                      <span>{it.name}</span>
-                    </span>
-                  ))}
-                </div>
+        <div className="office-side">
+          <aside className="telemetry-card" aria-label="Profile telemetry">
+            <div className="telemetry-card__head">
+              <span>TELEMETRY::VERIFIED</span>
+              <span className="telemetry-card__dot" aria-hidden="true" />
+            </div>
+            <div className="telemetry-card__rows">
+              <div>
+                <span>CAMPUS::</span>
+                <strong>TELKOM UNIVERSITY</strong>
               </div>
-            ))}
-          </div>
-        </section>
-      </article>
+              <div>
+                <span>PROGRAM::</span>
+                <strong>S1 INFORMATION SYSTEMS</strong>
+              </div>
+              <div>
+                <span>POS::</span>
+                <strong>06°58&apos;S / 107°37&apos;E · BDG</strong>
+              </div>
+              <div>
+                <span>AWARD::</span>
+                <strong>1ST PLACE MOTIONHACK 5.0</strong>
+              </div>
+            </div>
+            <div className="telemetry-matrix" aria-hidden="true">
+              {TELEMETRY_CELLS.map((lvl, i) => (
+                <span key={i} className={`telemetry-cell telemetry-cell--${lvl}`} />
+              ))}
+            </div>
+          </aside>
 
-      <ExperienceLedgerBand dict={dict} />
-    </>
+          <div className="office-notes">
+            <span className="office-notes__kicker">FOCUS::2026</span>
+            <strong>{dict.hero.roleLine}</strong>
+            <p>
+              Laravel 11/12 · MySQL · 15-Table WMS ERD · Digital Business &amp;
+              Product Discovery
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section className="about-story" data-reveal="up">
+        <div className="about-story__prose">
+          {A.paragraphs.map((p, idx) => (
+            <p key={idx}>{p}</p>
+          ))}
+        </div>
+
+        <div className="about-story__meta">
+          <div className="case-callout">
+            <strong className="case-callout__head">{A.guardrailTitle}</strong>
+            <p>{A.guardrailBody}</p>
+          </div>
+
+          <div className="case-highlights">
+            <div className="case-highlight">
+              <span>{A.educationTitle}</span>
+              <strong>{A.educationSchool}</strong>
+            </div>
+            <div className="case-highlight">
+              <span>{lang === "id" ? "Program studi" : "Program"}</span>
+              <strong>{A.educationDegree}</strong>
+            </div>
+            <div className="case-highlight">
+              <span>{lang === "id" ? "Lokasi" : "Location"}</span>
+              <strong>{A.educationLocation}</strong>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="about-stack-section" data-reveal="up">
+        <div className="about-stack-section__head">
+          <h2>{A.stackTitle}</h2>
+          <Link href={prefixPath(lang, "/record")} className="btn-fill btn-fill--ghost" data-fill>
+            <span className="btn-fill__bg" aria-hidden="true" />
+            <span>{dict.nav.ledger}</span>
+          </Link>
+        </div>
+
+        <div className="pitch-pillars">
+          {FULL_STACK_GROUPS.map((grp) => (
+            <div key={grp.titleEn} className="pitch-pillar">
+              <h3>{lang === "id" ? grp.titleId : grp.titleEn}</h3>
+              <div className="work-row__stack">
+                {grp.items.map((it) => (
+                  <span key={it.name} className="stack-pill">
+                    <BrandIcon brand={it.key} size={14} />
+                    <span>{it.name}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    </article>
   );
 }

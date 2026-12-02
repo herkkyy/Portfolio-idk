@@ -26,15 +26,17 @@ export const metadata: Metadata = {
     title: en.meta.title,
     description: en.meta.description,
     url: SITE_META.url,
+    images: ["/opengraph-image"],
   },
   twitter: {
     card: "summary_large_image",
     title: en.meta.title,
     description: en.meta.description,
+    images: ["/opengraph-image"],
   },
 };
 
-const bootFlags = `(function(){var d=document.documentElement;d.classList.add('js');if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)d.classList.add('motion');if(location.pathname==='/id'||location.pathname.indexOf('/id/')===0)d.lang='id';})();`;
+const bootFlags = `(function(){var d=document.documentElement;d.classList.add('js');var t='dark';try{var s=localStorage.getItem('rh-theme');if(s==='light'||s==='dark')t=s;}catch(e){}d.dataset.theme=t;if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)d.classList.add('motion');if(location.pathname==='/id'||location.pathname.indexOf('/id/')===0)d.lang='id';})();`;
 
 const personJsonLd = {
   "@context": "https://schema.org",
@@ -64,6 +66,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-theme="dark"
       className={`${displayFont.variable} ${monoFont.variable}`}
       suppressHydrationWarning
     >
@@ -71,14 +74,6 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: bootFlags }} />
       </head>
       <body>
-        <div id="curtain" aria-hidden="true">
-          <div className="curtain__panel">
-            <span className="curtain__label" data-curtain-label>
-              INDEX
-            </span>
-          </div>
-        </div>
-
         <div id="cursor" aria-hidden="true">
           <span data-cursor-label />
         </div>

@@ -14,6 +14,11 @@ export const metadata: Metadata = {
       id: "/id/about",
     },
   },
+  openGraph: {
+    title: d.meta.aboutTitle,
+    description: d.meta.aboutDescription,
+    images: ["/opengraph-image"],
+  },
 };
 
 export default function AboutPage() {

@@ -36,9 +36,13 @@ export interface ProjectCase {
   title: string;
   subtitle: string;
   period: string;
+  yearShort: string;
   contextTag: string;
   badge?: string;
   role: string;
+  cardTags: [string, string];
+  cardLine: string;
+  emblemBrand: BrandKey;
   teamBoundary: string;
   hook: string;
   summary: string;
@@ -59,10 +63,25 @@ export interface ProjectCase {
   links: ExternalLink[];
 }
 
+export interface PitchSlideItem {
+  src: string;
+  title: string;
+  caption: string;
+  width: number;
+  height: number;
+  pillarTitle: string;
+  pillarDetail: string;
+  statIndices: [number, number];
+}
+
 export interface PitchSpotlight {
   id: "careercode";
   title: string;
   badge: string;
+  yearShort: string;
+  cardTags: [string, string];
+  cardLine: string;
+  openPitchLabel: string;
   period: string;
   format: string;
   hook: string;
@@ -70,7 +89,7 @@ export interface PitchSpotlight {
   disclaimer: string;
   stats: { value: string; label: string; note: string }[];
   pillars: { title: string; detail: string }[];
-  slides: { src: string; title: string; caption: string; width: number; height: number }[];
+  slides: PitchSlideItem[];
   deckCaption: string;
 }
 
@@ -144,6 +163,12 @@ export interface ProcessStage {
   artifact: string;
 }
 
+export interface DecideStage {
+  label: string;
+  field: "size" | "weight" | "spacing" | "colour" | "detail";
+  say: string;
+}
+
 export interface SiteDictionary {
   lang: Lang;
   htmlLang: "en" | "id";
@@ -152,6 +177,14 @@ export interface SiteDictionary {
   meta: {
     title: string;
     description: string;
+    workTitle: string;
+    workDescription: string;
+    pitchTitle: string;
+    pitchDescription: string;
+    motionlabTitle: string;
+    motionlabDescription: string;
+    recordTitle: string;
+    recordDescription: string;
     aboutTitle: string;
     aboutDescription: string;
   };
@@ -161,6 +194,7 @@ export interface SiteDictionary {
     affiliation: string;
   };
   nav: {
+    home: string;
     work: string;
     pitch: string;
     motionlab: string;
@@ -170,6 +204,8 @@ export interface SiteDictionary {
     close: string;
     cmdk: string;
     skip: string;
+    themeLight: string;
+    themeDark: string;
   };
   hero: {
     fullName: string;
@@ -180,6 +216,49 @@ export interface SiteDictionary {
     primaryCta: string;
     secondaryCta: string;
     scrollHint: string;
+    ghostSayType: string;
+    ghostSayColor: string;
+    ghostSayDone: string;
+    ghostSayDrag: string;
+  };
+  decide: {
+    eyebrow: string;
+    stepWord: string;
+    rawLabel: string;
+    boardName: string;
+    textLead: string;
+    textKey: string;
+    stages: DecideStage[];
+    fields: {
+      font: string;
+      size: string;
+      weight: string;
+      tracking: string;
+      leading: string;
+      accent: string;
+      underline: string;
+      off: string;
+    };
+  };
+  split: {
+    wordA: string;
+    wordB: string;
+    heading: string;
+    lede: string;
+  };
+  outro: {
+    marquee: string;
+    ctaTop: string;
+    ctaBottom: string;
+  };
+  workView: {
+    wheelLabel: string;
+    gridLabel: string;
+    listLabel: string;
+    openCase: string;
+    openPitch: string;
+    allWorkCta: string;
+    wheelHint: string;
   };
   principlesHeading: string;
   principlesMeta: string;
@@ -269,6 +348,8 @@ export interface SiteDictionary {
     groupReels: string;
     groupActions: string;
     switchLang: string;
+    switchThemeLight: string;
+    switchThemeDark: string;
     copyEmail: string;
     openCv: string;
   };

@@ -1,20 +1,6 @@
 import { gsap } from "gsap";
-import { ease, prefersReducedMotion } from "./env";
-
-let format = (p: number) => String(Math.round(p)).padStart(3, "0");
-export const setLoaderFormat = (fn: (p: number) => string) => {
-  format = fn;
-};
-
-let exit: ((root: HTMLElement) => gsap.core.Timeline) | null = null;
-export const setLoaderExit = (fn: (root: HTMLElement) => gsap.core.Timeline) => {
-  exit = fn;
-};
-
-// Measured from navigation start (performance.now()) so throttled 4G phones stay well under 2.4s total
-const FIRST_NAV_MIN = 0.62;
-const REPEAT_NAV_MIN = 0.2;
-const NAV_CAP = 0.92;
+import { prefersReducedMotion } from "./env";
+import { BOOT_STEPS, setVeilMode, syncVeilDom, veilState } from "./veil";
 
 function criticalAssets(): Promise<unknown>[] {
   const imgs = [
@@ -31,94 +17,110 @@ function criticalAssets(): Promise<unknown>[] {
 }
 
 export async function runLoader(): Promise<void> {
-  const root = document.getElementById("loader");
-  if (!root) return;
-
-  let seen = false;
-  try {
-    seen = sessionStorage.getItem("rh-built") === "1";
-    sessionStorage.setItem("rh-built", "1");
-  } catch {}
+  const root = document.getElementById("veil");
+  if (!root) {
+    document.documentElement.classList.add("is-loaded");
+    window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
+    return;
+  }
 
   if (prefersReducedMotion()) {
-    return finish(root);
+    veilState.uTop = -0.08;
+    veilState.uBot = 1.08;
+    veilState.active = false;
+    syncVeilDom();
+    setVeilMode("nav");
+    const bootLayer = root.querySelector<HTMLElement>("[data-veil-boot]");
+    if (bootLayer) bootLayer.hidden = true;
+    document.documentElement.classList.add("is-loaded");
+    window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
+    return;
   }
 
-  // If JS arrived after NAV_CAP on a slow network, release immediately without holding the visitor
-  if (performance.now() / 1000 >= NAV_CAP) {
-    return finish(root);
+  setVeilMode("boot");
+  veilState.seed = 1.7;
+  veilState.uTop = -0.08;
+  veilState.uBot = -0.08;
+  veilState.active = true;
+  syncVeilDom();
+
+  const strip = root.querySelector<HTMLElement>("[data-veil-strip]");
+  const outNodes = root.querySelectorAll<HTMLElement>("[data-veil-out]");
+  const bootLayer = root.querySelector<HTMLElement>("[data-veil-boot]");
+
+  // Wait for fonts and hero image in parallel with the smooth non-skippable Carter odometer climb
+  const assetsReady = Promise.race([
+    Promise.allSettled(criticalAssets()),
+    new Promise((r) => setTimeout(r, 2200)),
+  ]);
+
+  const stepCount = BOOT_STEPS.length - 1;
+  const playhead = { idx: 0 };
+
+  if (strip) {
+    gsap.set(strip, { yPercent: 0 });
   }
 
-  const minFromNav = seen ? REPEAT_NAV_MIN : FIRST_NAV_MIN;
-  const count = root.querySelector<HTMLElement>("[data-loader-count]");
-  const bar = root.querySelector<HTMLElement>("[data-loader-bar]");
-  const tasks = criticalAssets();
-  let done = 0;
-  let skipped = false;
-  const shown = { v: Math.min(85, (performance.now() / 1000 / minFromNav) * 60) };
-  const target = { v: 35 };
-  tasks.forEach((t) =>
-    t.then(() => {
-      done++;
-      target.v = Math.max(35, (done / tasks.length) * 100);
-    })
-  );
+  await Promise.all([
+    assetsReady,
+    new Promise<void>((resolve) => {
+      gsap.to(playhead, {
+        idx: stepCount,
+        duration: 1.42,
+        ease: "power2.inOut",
+        onUpdate: () => {
+          if (!strip) return;
+          const pct = -(playhead.idx / BOOT_STEPS.length) * 100;
+          strip.style.transform = `translate3d(0, ${pct}%, 0)`;
+        },
+        onComplete: () => resolve(),
+      });
+    }),
+  ]);
 
-  const onSkip = () => {
-    skipped = true;
-  };
-  addEventListener("pointerdown", onSkip, { once: true });
-  addEventListener("keydown", onSkip, { once: true });
-
+  let revealedDispatched = false;
   await new Promise<void>((resolve) => {
-    const tick = () => {
-      const sinceNav = performance.now() / 1000;
-      if (skipped || sinceNav >= NAV_CAP) {
-        shown.v = 100;
-      } else {
-        const timeCap = Math.min(100, (sinceNav / minFromNav) * 100);
-        const goal = Math.min(target.v, timeCap);
-        shown.v += (goal - shown.v) * 0.34;
-        if (goal >= 99 && shown.v > 98.5) shown.v = 100;
-      }
-      if (count) count.textContent = format(shown.v);
-      if (bar) bar.style.transform = `scaleX(${shown.v / 100})`;
-      if (shown.v >= 100) {
-        gsap.ticker.remove(tick);
-        resolve();
-      }
-    };
-    gsap.ticker.add(tick);
+    const tl = gsap.timeline({
+      onComplete: () => resolve(),
+    });
+
+    tl.to(
+      outNodes,
+      {
+        y: -26,
+        autoAlpha: 0,
+        duration: 0.34,
+        stagger: 0.04,
+        ease: "power2.in",
+      },
+      0.06
+    );
+
+    tl.to(
+      veilState,
+      {
+        uBot: 1.08,
+        duration: 1.08,
+        ease: "expo.inOut",
+        onUpdate: () => {
+          syncVeilDom();
+          if (!revealedDispatched && veilState.uBot >= 0.38) {
+            revealedDispatched = true;
+            document.documentElement.classList.add("is-loaded");
+            window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
+          }
+        },
+      },
+      0.16
+    );
   });
 
-  removeEventListener("pointerdown", onSkip);
-  removeEventListener("keydown", onSkip);
-
-  if (exit) {
-    await exit(root);
-    return finish(root);
+  if (bootLayer) bootLayer.hidden = true;
+  veilState.active = false;
+  syncVeilDom();
+  setVeilMode("nav");
+  if (!revealedDispatched) {
+    document.documentElement.classList.add("is-loaded");
+    window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
   }
-  await gsap
-    .timeline()
-    .to(root.querySelectorAll("[data-loader-out]"), {
-      yPercent: -105,
-      duration: 0.32,
-      ease: ease.inOut,
-      stagger: 0.03,
-    })
-    .to(
-      root,
-      {
-        clipPath: "inset(0% 0% 100% 0%)",
-        duration: 0.44,
-        ease: ease.inOut,
-      },
-      "-=0.22"
-    );
-  finish(root);
-}
-
-function finish(root: HTMLElement) {
-  root.hidden = true;
-  document.documentElement.classList.add("is-loaded");
 }

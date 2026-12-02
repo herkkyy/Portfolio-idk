@@ -1,75 +1,93 @@
 import { gsap } from "gsap";
-import { ease, prefersReducedMotion } from "./env";
+import { prefersReducedMotion } from "./env";
+import { setVeilMode, syncVeilDom, veilState } from "./veil";
 
 export type Transition = {
-  leave: (curtain: HTMLElement, nextHref?: string) => Promise<unknown> | gsap.core.Animation;
-  enter: (curtain: HTMLElement) => Promise<unknown> | gsap.core.Animation;
+  leave: (nextHref?: string) => Promise<unknown> | gsap.core.Animation;
+  enter: () => Promise<unknown> | gsap.core.Animation;
 };
 
-function labelForHref(href?: string): string {
-  if (!href) return "INDEX";
-  const path = href.split("?")[0].split("#")[0];
-  const isId = path === "/id" || path.startsWith("/id/");
-  if (path.includes("obatin")) return isId ? "STUDI 01 · OBATIN" : "CASE 01 · OBATIN";
-  if (path.includes("warehouse-track"))
-    return isId ? "STUDI 02 · WAREHOUSE TRACK" : "CASE 02 · WAREHOUSE TRACK";
-  if (path.includes("pelita-bahagia"))
-    return isId ? "STUDI 03 · PELITA BAHAGIA" : "CASE 03 · PELITA BAHAGIA";
-  if (path.endsWith("/about"))
-    return isId ? "PROFIL & REKAM JEJAK" : "ABOUT & RECORD";
-  if (path === "/id") return "BAHASA INDONESIA";
-  if (path === "/") return "ENGLISH INDEX";
-  return "RIZKY HERLY";
-}
+let seedCounter = 2;
 
 let current: Transition = {
-  leave: (c, nextHref) => {
-    const label = c.querySelector<HTMLElement>("[data-curtain-label]");
-    if (label) label.textContent = labelForHref(nextHref);
-    return gsap
-      .timeline()
-      .set(c, { autoAlpha: 1 })
-      .fromTo(
-        c.querySelector(".curtain__panel"),
-        { yPercent: 100 },
-        { yPercent: 0, duration: 0.65, ease: ease.inOut }
-      )
-      .fromTo(
-        label,
-        { yPercent: 60, autoAlpha: 0 },
-        { yPercent: 0, autoAlpha: 1, duration: 0.35, ease: ease.out },
-        "-=0.28"
-      );
+  leave: (nextHref) => {
+    setVeilMode("nav");
+    seedCounter += 1.37;
+    veilState.seed = seedCounter;
+    veilState.uTop = 1.08;
+    veilState.uBot = -0.08;
+    veilState.active = true;
+    syncVeilDom();
+
+    let dispatched = false;
+    return gsap.to(veilState, {
+      uTop: -0.08,
+      duration: 0.64,
+      ease: "expo.inOut",
+      onUpdate: () => {
+        syncVeilDom();
+        if (!dispatched && veilState.uTop <= 0.18) {
+          dispatched = true;
+          window.dispatchEvent(
+            new CustomEvent("rh:route-cover", { detail: { href: nextHref } })
+          );
+        }
+      },
+    });
   },
-  enter: (c) => {
-    const label = c.querySelector<HTMLElement>("[data-curtain-label]");
+  enter: () => {
+    setVeilMode("nav");
+    veilState.uTop = -0.08;
+    veilState.uBot = -0.08;
+    veilState.active = true;
+    syncVeilDom();
+
+    let dispatched = false;
     return gsap
       .timeline()
-      .to(label, { yPercent: -50, autoAlpha: 0, duration: 0.25, ease: ease.inOut })
-      .to(
-        c.querySelector(".curtain__panel"),
-        { yPercent: -100, duration: 0.72, ease: ease.inOut },
-        "-=0.12"
-      )
-      .set(c, { autoAlpha: 0 });
+      .to(veilState, {
+        uBot: 1.08,
+        duration: 0.76,
+        ease: "expo.inOut",
+        onUpdate: () => {
+          syncVeilDom();
+          if (!dispatched && veilState.uBot >= 0.36) {
+            dispatched = true;
+            window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
+          }
+        },
+      })
+      .add(() => {
+        veilState.active = false;
+        syncVeilDom();
+        if (!dispatched) {
+          window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
+        }
+      });
   },
 };
 
 const reduced: Transition = {
-  leave: (c) =>
-    gsap
-      .timeline()
-      .set(c, { autoAlpha: 1 })
-      .fromTo(c, { opacity: 0 }, { opacity: 1, duration: 0.16 }),
-  enter: (c) => gsap.to(c, { autoAlpha: 0, duration: 0.16 }),
+  leave: (nextHref) => {
+    window.dispatchEvent(
+      new CustomEvent("rh:route-cover", { detail: { href: nextHref } })
+    );
+    return Promise.resolve();
+  },
+  enter: () => {
+    veilState.active = false;
+    syncVeilDom();
+    window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
+    return Promise.resolve();
+  },
 };
 
 export const setTransition = (t: Transition) => {
   current = t;
 };
+
 const pick = () => (prefersReducedMotion() ? reduced : current);
-const curtain = () => document.getElementById("curtain") as HTMLElement;
 
 export const playLeave = (nextHref?: string) =>
-  Promise.resolve(pick().leave(curtain(), nextHref));
-export const playEnter = () => Promise.resolve(pick().enter(curtain()));
+  Promise.resolve(pick().leave(nextHref));
+export const playEnter = () => Promise.resolve(pick().enter());

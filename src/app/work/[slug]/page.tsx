@@ -26,6 +26,11 @@ export async function generateMetadata({
         id: `/id/work/${p.slug}`,
       },
     },
+    openGraph: {
+      title: `${p.title} · Case ${p.index}`,
+      description: p.hook,
+      images: ["/opengraph-image"],
+    },
   };
 }
 

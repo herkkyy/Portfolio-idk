@@ -1,0 +1,116 @@
+"use client";
+
+import Link from "next/link";
+import { BrandIcon } from "@/components/BrandIcon";
+import { ViewportVideo } from "@/components/ViewportVideo";
+import { useUi } from "@/context/UiContext";
+import { getDictionary, prefixPath } from "@/data/site";
+import type { Lang } from "@/data/types";
+
+export function MotionLabView({ lang }: { lang: Lang }) {
+  const dict = getDictionary(lang);
+  const M = dict.motionlab;
+  const { openReel } = useUi();
+
+  return (
+    <section className="stage-major">
+      <div className="major-inner">
+        <div className="major-top">
+          <Link href={prefixPath(lang, "/")} className="major-back">
+            <span aria-hidden="true">←</span>
+            <span>{dict.nav.home}</span>
+          </Link>
+          <span className="major-role-chip">{M.roleLine}</span>
+        </div>
+
+        <header className="major-head">
+          <h1 className="major-title">{M.heading}</h1>
+          <p className="major-sub">{M.scopeSummary}</p>
+          <p className="major-guardrail">{M.posterRuleNote}</p>
+        </header>
+
+        <div className="major-rows">
+          {M.reels.map((reel, idx) => (
+            <article key={reel.id} className="major-row">
+              <button
+                type="button"
+                className="major-row__trigger"
+                onClick={() => openReel(M.reels, idx)}
+                aria-label={`${M.playLabel}: ${reel.title}`}
+              >
+                <div className="major-row__info">
+                  <span className="major-row__num">#{idx + 1}</span>
+
+                  <div className="major-row__copy">
+                    <span className="major-row__campaign">{reel.campaign}</span>
+                    <h2 className="major-row__title">{reel.title}</h2>
+                    <p className="major-row__hook">{reel.hook}</p>
+                  </div>
+
+                  <div className="major-row__meta">
+                    <span className="major-pill">{reel.aspect}</span>
+                    <span className="major-pill">{reel.duration}</span>
+                    <span
+                      className={`major-pill ${
+                        reel.audio ? "major-pill--audio" : ""
+                      }`}
+                    >
+                      {reel.audio ? M.audioTag : M.silentTag}
+                    </span>
+                    <span className="major-row__cta">{M.playLabel}</span>
+                  </div>
+                </div>
+
+                <div
+                  className={`major-row__screen ${
+                    reel.aspect === "9:16" ? "is-portrait" : "is-wide"
+                  }`}
+                >
+                  <ViewportVideo
+                    video={reel.video}
+                    poster={reel.poster}
+                    alt={reel.title}
+                    width={reel.aspect === "9:16" ? 720 : 1280}
+                    height={reel.aspect === "9:16" ? 1280 : 720}
+                    sizes="(max-width: 900px) 92vw, 48vw"
+                    priority={idx === 0}
+                    className="major-row__video"
+                  />
+                </div>
+              </button>
+
+              {reel.reelUrl ? (
+                <div className="major-row__ext">
+                  <a
+                    href={reel.reelUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="major-ig-link"
+                  >
+                    {M.igLinkLabel}
+                  </a>
+                </div>
+              ) : null}
+            </article>
+          ))}
+        </div>
+
+        <section className="major-tools">
+          <h2 className="major-tools__head">{M.toolsHeading}</h2>
+          <div className="major-tools__grid">
+            {M.tools.map((tool) => (
+              <div key={tool.key} className="major-tool-card">
+                <div className="major-tool-card__top">
+                  <BrandIcon brand={tool.key} size={20} />
+                  <strong>{tool.name}</strong>
+                </div>
+                <span className="major-tool-card__role">{tool.classification}</span>
+                <p className="major-tool-card__detail">{tool.detail}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+    </section>
+  );
+}

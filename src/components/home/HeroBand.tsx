@@ -29,15 +29,15 @@ export function HeroBand({ dict }: { dict: SiteDictionary }) {
   const [interactiveReady, setInteractiveReady] = useState(() =>
     typeof window !== "undefined" ? prefersReducedMotion() : false
   );
-  const [activeSwatch, setActiveSwatch] = useState<"ink" | "cobalt" | "vermilion">(
-    "vermilion"
-  );
+  const [activeSwatch, setActiveSwatch] = useState<
+    "ink" | "cobalt" | "vermilion"
+  >("vermilion");
 
   const updateSizeReadout = useCallback((scaleVal: number) => {
     const badge = sizeBadgeRef.current;
     const box = boxRef.current;
     if (!badge) return;
-    const basePx = box ? Math.round((box.offsetHeight || 148) * 0.82) : 136;
+    const basePx = box ? Math.round((box.offsetHeight || 152) * 0.82) : 140;
     const livePx = Math.max(48, Math.round(basePx * scaleVal));
     badge.textContent = `Mona Sans · ${livePx} px`;
   }, []);
@@ -67,8 +67,20 @@ export function HeroBand({ dict }: { dict: SiteDictionary }) {
     updateSizeReadout(scaleProxy.s);
 
     if (curA && curB) {
-      gsap.set(curA, { xPercent: 0, yPercent: 0, left: "16%", top: "74%", autoAlpha: 0 });
-      gsap.set(curB, { xPercent: 0, yPercent: 0, left: "82%", top: "24%", autoAlpha: 0 });
+      gsap.set(curA, {
+        xPercent: 0,
+        yPercent: 0,
+        left: "16%",
+        top: "74%",
+        autoAlpha: 0,
+      });
+      gsap.set(curB, {
+        xPercent: 0,
+        yPercent: 0,
+        left: "82%",
+        top: "24%",
+        autoAlpha: 0,
+      });
     }
 
     let played = false;
@@ -147,7 +159,7 @@ export function HeroBand({ dict }: { dict: SiteDictionary }) {
           .to(
             curB,
             {
-              left: "56%",
+              left: "48%",
               top: "89%",
               duration: 0.46,
               ease: "power2.inOut",
@@ -192,7 +204,7 @@ export function HeroBand({ dict }: { dict: SiteDictionary }) {
           .to(
             curB,
             {
-              left: "68%",
+              left: "64%",
               top: "92%",
               autoAlpha: 0,
               duration: 0.5,
@@ -212,7 +224,7 @@ export function HeroBand({ dict }: { dict: SiteDictionary }) {
     }
 
     window.addEventListener("rh:veil-reveal", runLiveBuild, { once: true });
-    const fallback = setTimeout(runLiveBuild, 2900);
+    const fallback = setTimeout(runLiveBuild, 3400);
 
     return () => {
       clearTimeout(fallback);
@@ -227,7 +239,6 @@ export function HeroBand({ dict }: { dict: SiteDictionary }) {
     updateSizeReadout,
   ]);
 
-  // Interactive corner handle dragging with elastic snap-back (sbwebdesign.ch ft())
   useEffect(() => {
     const box = boxRef.current;
     if (!box || !interactiveReady || prefersReducedMotion()) return;
@@ -246,7 +257,10 @@ export function HeroBand({ dict }: { dict: SiteDictionary }) {
       gsap.killTweensOf(proxy);
       const r = box.getBoundingClientRect();
       center = { x: r.left + r.width * 0.5, y: r.top + r.height * 0.5 };
-      startDist = Math.max(40, Math.hypot(e.clientX - center.x, e.clientY - center.y));
+      startDist = Math.max(
+        40,
+        Math.hypot(e.clientX - center.x, e.clientY - center.y)
+      );
       dragging = true;
       box.classList.add("is-dragging");
     };
@@ -288,21 +302,19 @@ export function HeroBand({ dict }: { dict: SiteDictionary }) {
     };
   }, [interactiveReady, updateSizeReadout]);
 
-  // Scrubbed scroll exit so the artboard lifts cleanly into #decide
   const setupScrollExit = useCallback(() => {
     const sec = sectionRef.current;
     const frame = frameRef.current;
     if (!sec || !frame || prefersReducedMotion()) return;
 
     const tween = gsap.to(frame, {
-      yPercent: -8,
-      scale: 0.97,
+      yPercent: -6,
       ease: "none",
       scrollTrigger: {
         trigger: sec,
         start: "top top",
         end: "bottom top",
-        scrub: 0.4,
+        scrub: 0.35,
       },
     });
     return () => {
@@ -371,12 +383,20 @@ export function HeroBand({ dict }: { dict: SiteDictionary }) {
                 aria-pressed={activeSwatch === "vermilion"}
                 onClick={() => setActiveSwatch("vermilion")}
               >
-                <span ref={swatchRef} className="build-swatch__ring" aria-hidden="true" />
+                <span
+                  ref={swatchRef}
+                  className="build-swatch__ring"
+                  aria-hidden="true"
+                />
               </button>
             </div>
 
-            <span ref={sizeBadgeRef} className="build-size-badge" aria-live="off">
-              Mona Sans · 136 px
+            <span
+              ref={sizeBadgeRef}
+              className="build-size-badge"
+              aria-live="off"
+            >
+              Mona Sans · 140 px
             </span>
           </div>
         </div>
@@ -385,12 +405,27 @@ export function HeroBand({ dict }: { dict: SiteDictionary }) {
           <div
             ref={boxRef}
             className={`build-box ${interactiveReady ? "is-interactive" : ""}`}
-            data-no-pulse
           >
-            <span className="build-handle build-handle--nw" data-handle="nw" aria-hidden="true" />
-            <span className="build-handle build-handle--ne" data-handle="ne" aria-hidden="true" />
-            <span className="build-handle build-handle--sw" data-handle="sw" aria-hidden="true" />
-            <span className="build-handle build-handle--se" data-handle="se" aria-hidden="true" />
+            <span
+              className="build-handle build-handle--nw"
+              data-handle="nw"
+              aria-hidden="true"
+            />
+            <span
+              className="build-handle build-handle--ne"
+              data-handle="ne"
+              aria-hidden="true"
+            />
+            <span
+              className="build-handle build-handle--sw"
+              data-handle="sw"
+              aria-hidden="true"
+            />
+            <span
+              className="build-handle build-handle--se"
+              data-handle="se"
+              aria-hidden="true"
+            />
 
             <FluidWordmark
               text={SITE_META.wordmark}
@@ -399,7 +434,11 @@ export function HeroBand({ dict }: { dict: SiteDictionary }) {
             />
           </div>
 
-          <div ref={cursorARef} className="ghost-cursor ghost-cursor--a" aria-hidden="true">
+          <div
+            ref={cursorARef}
+            className="ghost-cursor ghost-cursor--a"
+            aria-hidden="true"
+          >
             <svg width="16" height="16" viewBox="0 0 20 20" fill="none">
               <path
                 d="M3 2.5L16.5 9.2L10.2 11.1L7.8 17.2L3 2.5Z"
@@ -413,7 +452,11 @@ export function HeroBand({ dict }: { dict: SiteDictionary }) {
             </span>
           </div>
 
-          <div ref={cursorBRef} className="ghost-cursor ghost-cursor--b" aria-hidden="true">
+          <div
+            ref={cursorBRef}
+            className="ghost-cursor ghost-cursor--b"
+            aria-hidden="true"
+          >
             <svg width="16" height="16" viewBox="0 0 20 20" fill="none">
               <path
                 d="M3 2.5L16.5 9.2L10.2 11.1L7.8 17.2L3 2.5Z"
@@ -422,7 +465,10 @@ export function HeroBand({ dict }: { dict: SiteDictionary }) {
                 strokeWidth="1.4"
               />
             </svg>
-            <span ref={sayBRef} className="ghost-cursor__pill ghost-cursor__pill--warm">
+            <span
+              ref={sayBRef}
+              className="ghost-cursor__pill ghost-cursor__pill--warm"
+            >
               {dict.hero.ghostSayColor}
             </span>
           </div>

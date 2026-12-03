@@ -33,40 +33,46 @@ export function KineticSplitBand({ dict }: { dict: SiteDictionary }) {
     const cleanups: (() => void)[] = [];
 
     if (!isMobile()) {
+      // Smooth viewport-entry scrub without a dead 100vh pre-pin gap
       const tl = gsap.timeline({
         scrollTrigger: {
           trigger: sec,
-          start: "top top",
-          end: "+=105%",
-          pin: true,
-          scrub: 0.4,
+          start: "top 88%",
+          end: "center 48%",
+          scrub: 0.45,
           invalidateOnRefresh: true,
         },
       });
 
       tl.fromTo(
         wordA,
-        { xPercent: -108, autoAlpha: 0.15 },
-        { xPercent: 0, autoAlpha: 1, duration: 0.65, ease: "power2.out" },
+        { xPercent: -46, opacity: 0.35 },
+        { xPercent: 0, opacity: 1, duration: 0.7, ease: "power2.out" },
         0
       )
         .fromTo(
           wordB,
-          { xPercent: 108, autoAlpha: 0.15 },
-          { xPercent: 0, autoAlpha: 1, duration: 0.65, ease: "power2.out" },
+          { xPercent: 46, opacity: 0.35 },
+          { xPercent: 0, opacity: 1, duration: 0.7, ease: "power2.out" },
           0
         )
         .fromTo(
           cross,
-          { scale: 0, rotate: -180, autoAlpha: 0 },
-          { scale: 1, rotate: 0, autoAlpha: 1, duration: 0.55, ease: "back.out(1.6)" },
-          0.12
+          { scale: 0.35, rotate: -150, opacity: 0.25 },
+          {
+            scale: 1,
+            rotate: 0,
+            opacity: 1,
+            duration: 0.65,
+            ease: "back.out(1.6)",
+          },
+          0.06
         )
         .fromTo(
           copy,
-          { y: 34, autoAlpha: 0 },
-          { y: 0, autoAlpha: 1, duration: 0.42, ease: "power2.out" },
-          0.48
+          { y: 26, opacity: 0.2 },
+          { y: 0, opacity: 1, duration: 0.55, ease: "power2.out" },
+          0.25
         );
 
       cleanups.push(() => {
@@ -85,7 +91,7 @@ export function KineticSplitBand({ dict }: { dict: SiteDictionary }) {
           trigger: ribbon,
           start: "top 88%",
           end: "bottom 35%",
-          scrub: 0.8,
+          scrub: 0.65,
         },
       });
       cleanups.push(() => {
@@ -102,7 +108,10 @@ export function KineticSplitBand({ dict }: { dict: SiteDictionary }) {
   return (
     <section ref={secRef} className="split-section">
       <div className="split-stage">
-        <div className="split-words" aria-label={`${dict.split.wordA} × ${dict.split.wordB}`}>
+        <div
+          className="split-words"
+          aria-label={`${dict.split.wordA} × ${dict.split.wordB}`}
+        >
           <span ref={wordARef} className="split-word">
             {dict.split.wordA}
           </span>

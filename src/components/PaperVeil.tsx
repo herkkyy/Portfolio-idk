@@ -31,69 +31,79 @@ float hash12(vec2 p) {
   return fract((p3.x + p3.y) * p3.z);
 }
 
-float vnoise(float x) {
+float vnoise(float x, float salt) {
   float i = floor(x);
   float f = fract(x);
   float u = f * f * (3.0 - 2.0 * f);
-  return mix(hash12(vec2(i, uSeed)), hash12(vec2(i + 1.0, uSeed)), u);
+  return mix(hash12(vec2(i, uSeed + salt)), hash12(vec2(i + 1.0, uSeed + salt)), u);
 }
 
-float tearProfile(float xPx, float salt) {
-  float x = xPx / max(uRes.x, 320.0);
-  float macro = (vnoise(x * 3.4 + salt) - 0.5) * 28.0;
-  float med = (vnoise(x * 13.0 + salt * 2.1) - 0.5) * 14.0;
-  float fine = (vnoise(xPx * 0.09 + salt * 3.7) - 0.5) * 6.5;
-  float fuzz = (vnoise(xPx * 0.42 + salt * 5.3) - 0.5) * 2.8;
-  return macro + med + fine + fuzz;
+// Ridged multi-octave paper rip profile matching Carter's wide organic deckle edge
+float tearOuter(float xPx, float salt) {
+  float nx = xPx / max(uRes.x, 360.0);
+  float sweep = (vnoise(nx * 2.6, salt) - 0.5) * 44.0;
+  float ridge = (abs(vnoise(nx * 7.5, salt + 3.1) - 0.5) * 2.0 - 0.5) * 22.0;
+  float notch = (vnoise(xPx * 0.055, salt + 7.4) - 0.5) * 11.0;
+  float teeth = (vnoise(xPx * 0.24, salt + 13.2) - 0.5) * 4.8;
+  return sweep + ridge + notch + teeth;
+}
+
+float pulpSpan(float xPx, float salt) {
+  float nx = xPx / max(uRes.x, 360.0);
+  float broad = vnoise(nx * 3.8, salt + 19.3);
+  float jag = vnoise(nx * 14.0, salt + 27.1);
+  float grain = vnoise(xPx * 0.12, salt + 33.7);
+  return 22.0 + broad * 34.0 + jag * 14.0 + grain * 6.0;
 }
 
 void main() {
   vec2 px = vec2(vUv.x * uRes.x, (1.0 - vUv.y) * uRes.y);
   float H = max(uRes.y, 1.0);
 
+  vec2 fiberUv = fract(px / 320.0);
+  vec3 fiberTex = texture2D(tFiber, fiberUv).rgb;
+  float microFuzz = (fiberTex.g - 0.5) * 5.5;
+
   float topBase = uTop * H;
   float botBase = (1.0 - uBot) * H;
 
-  float topOuter = topBase - 22.0 + tearProfile(px.x, 1.15);
-  float topInner = topOuter + 18.0 + abs(tearProfile(px.x + 190.0, 4.6)) * 0.72;
+  float topOuter = topBase - 34.0 + tearOuter(px.x, 1.1) + microFuzz;
+  float topInner = topOuter + pulpSpan(px.x + 140.0, 5.4);
 
-  float botInner = botBase - 18.0 + tearProfile(px.x, 7.35);
-  float botOuter = botInner + 20.0 + abs(tearProfile(px.x + 260.0, 11.2)) * 0.78;
+  float botInner = botBase - pulpSpan(px.x + 210.0, 9.8);
+  float botOuter = botInner + pulpSpan(px.x, 14.2) + microFuzz;
 
-  // Outside both tear limits: cast a soft archival shadow right next to the torn pulp
   if (px.y < topOuter || px.y > botOuter) {
-    float dTop = topOuter - px.y;
-    float dBot = px.y - botOuter;
-    float dist = px.y < topOuter ? dTop : dBot;
-    float sh = exp(-dist * 0.16) * 0.34 * step(0.0, dist);
-    gl_FragColor = vec4(0.02, 0.02, 0.025, sh);
+    float dist = px.y < topOuter ? (topOuter - px.y) : (px.y - botOuter);
+    float shadow = exp(-dist * 0.11) * 0.42 * step(0.0, dist);
+    gl_FragColor = vec4(0.015, 0.015, 0.018, shadow);
     return;
   }
 
-  vec2 fiberUv = fract(px / 360.0);
-  vec3 fiberTex = texture2D(tFiber, fiberUv).rgb;
-
-  // Exposed white/cream inner paper pulp band along the torn top or bottom edge
-  bool inTopPulp = px.y >= topOuter && px.y < topInner && uTop > -0.04;
-  bool inBotPulp = px.y > botInner && px.y <= botOuter && uBot > -0.04;
+  bool inTopPulp = px.y >= topOuter && px.y < topInner && uTop > -0.06;
+  bool inBotPulp = px.y > botInner && px.y <= botOuter && uBot > -0.06;
 
   if (inTopPulp || inBotPulp) {
     float t = inTopPulp
       ? clamp((px.y - topOuter) / max(1.0, topInner - topOuter), 0.0, 1.0)
       : clamp((botOuter - px.y) / max(1.0, botOuter - botInner), 0.0, 1.0);
-    float edgeFeather = smoothstep(0.0, 0.12, t);
-    float seamShade = 1.0 - 0.14 * smoothstep(0.72, 1.0, t);
-    vec3 pulp = (vec3(0.905, 0.894, 0.866) * 0.62 + fiberTex * 0.42) * seamShade;
-    gl_FragColor = vec4(pulp, edgeFeather);
+
+    // Feathered fibrous outer edge + stepped paper ply shading toward dark cardstock
+    float outerAlpha = smoothstep(0.0, 0.08 + (1.0 - fiberTex.r) * 0.09, t);
+    float plyStep = smoothstep(0.58, 0.96, t);
+    vec3 warmPulp = vec3(0.895, 0.885, 0.862) * 0.58 + fiberTex * 0.46;
+    vec3 innerPly = vec3(0.755, 0.745, 0.722) * 0.65 + fiberTex * 0.35;
+    vec3 pulpCol = mix(warmPulp, innerPly, plyStep * 0.68);
+    // Crisp dark coating lip right where the black surface tore
+    pulpCol *= 1.0 - 0.22 * smoothstep(0.90, 1.0, t);
+    gl_FragColor = vec4(pulpCol, outerAlpha);
     return;
   }
 
-  // Solid charcoal cardstock body with fixed-viewport letterpress grain and subtle fold
-  float grain = (hash12(floor(px * 0.5)) - 0.5) * 0.026;
-  float fiberLift = (fiberTex.r - 0.5) * 0.024;
-  float vSeam = exp(-pow((px.x - uRes.x * 0.52) * 0.14, 2.0)) * 0.014;
-  float hCrease = exp(-pow((px.y - H * 0.48 + sin(px.x * 0.005) * 6.0) * 0.15, 2.0)) * 0.016;
-  vec3 stock = vec3(0.110, 0.110, 0.116) + grain + fiberLift + vSeam - hCrease;
+  float grain = (hash12(floor(px * 0.5)) - 0.5) * 0.022;
+  float fiberLift = (fiberTex.r - 0.5) * 0.020;
+  float vCrease = (exp(-pow((px.x - uRes.x * 0.50) * 0.85, 2.0)) - exp(-pow((px.x - uRes.x * 0.50 - 1.5) * 0.85, 2.0))) * 0.018;
+  vec3 stock = vec3(0.110, 0.110, 0.115) + grain + fiberLift + vCrease;
   gl_FragColor = vec4(stock, 1.0);
 }
 `;
@@ -103,7 +113,7 @@ function buildFiberCanvas(): HTMLCanvasElement {
   c.width = 512;
   c.height = 512;
   const ctx = c.getContext("2d")!;
-  ctx.fillStyle = "#ece9e1";
+  ctx.fillStyle = "#e8e5dd";
   ctx.fillRect(0, 0, 512, 512);
 
   let s = 48271;
@@ -112,42 +122,40 @@ function buildFiberCanvas(): HTMLCanvasElement {
     return (s - 1) / 2147483646;
   };
 
-  for (let i = 0; i < 220; i++) {
+  for (let i = 0; i < 260; i++) {
     const x = rnd() * 512;
     const y = rnd() * 512;
-    const rx = 6 + rnd() * 22;
-    const ry = 3 + rnd() * 10;
-    const v = Math.round(218 + rnd() * 28);
-    ctx.fillStyle = `rgba(${v},${v - 2},${v - 6},0.28)`;
+    const rx = 8 + rnd() * 26;
+    const ry = 3 + rnd() * 11;
+    const v = Math.round(212 + rnd() * 36);
+    ctx.fillStyle = `rgba(${v},${v - 2},${v - 6},0.34)`;
     ctx.beginPath();
     ctx.ellipse(x, y, rx, ry, rnd() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  ctx.lineWidth = 0.85;
-  for (let i = 0; i < 2400; i++) {
+  ctx.lineWidth = 0.9;
+  for (let i = 0; i < 3200; i++) {
     const x = rnd() * 512;
     const y = rnd() * 512;
-    const len = 5 + rnd() * 18;
-    const ang = (rnd() - 0.5) * 0.95;
-    const shade = rnd() > 0.45 ? "rgba(255,253,248,0.42)" : "rgba(176,171,160,0.30)";
-    ctx.strokeStyle = shade;
+    const len = 6 + rnd() * 20;
+    const ang = (rnd() - 0.5) * 1.15;
+    ctx.strokeStyle =
+      rnd() > 0.44 ? "rgba(255,254,250,0.48)" : "rgba(162,157,148,0.34)";
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.quadraticCurveTo(
       x + Math.cos(ang) * len * 0.5,
-      y + Math.sin(ang) * len * 0.5 + (rnd() - 0.5) * 3,
+      y + Math.sin(ang) * len * 0.5 + (rnd() - 0.5) * 3.5,
       x + Math.cos(ang) * len,
       y + Math.sin(ang) * len
     );
     ctx.stroke();
   }
 
-  for (let i = 0; i < 320; i++) {
-    const x = rnd() * 512;
-    const y = rnd() * 512;
-    ctx.fillStyle = "rgba(138,133,124,0.22)";
-    ctx.fillRect(x, y, 1.3, 1.3);
+  for (let i = 0; i < 380; i++) {
+    ctx.fillStyle = "rgba(128,124,116,0.24)";
+    ctx.fillRect(rnd() * 512, rnd() * 512, 1.4, 1.4);
   }
 
   return c;
@@ -214,7 +222,6 @@ export function PaperVeil() {
           program.uniforms.uRes.value.set(w, h);
         };
         resize();
-        document.getElementById("veil")?.classList.add("has-gl");
 
         let running = false;
         const renderOnce = () => {
@@ -228,6 +235,10 @@ export function PaperVeil() {
           }
         };
 
+        // Paint the first WebGL frame BEFORE hiding the solid CSS fallback
+        renderOnce();
+        document.getElementById("veil")?.classList.add("has-gl");
+
         const wake = () => {
           if (disposed) return;
           if (!running) {
@@ -238,7 +249,7 @@ export function PaperVeil() {
         };
 
         bindVeilWake(wake);
-        wake();
+        if (veilState.active) wake();
 
         const onResize = () => {
           resize();
@@ -254,7 +265,7 @@ export function PaperVeil() {
           host.innerHTML = "";
         };
       } catch {
-        // CSS fallback panel handles veil transitions if WebGL is unavailable
+        // Solid CSS fallback remains active if WebGL is unavailable
       }
     })();
 
@@ -269,12 +280,25 @@ export function PaperVeil() {
       id="veil"
       className="paper-veil is-active"
       data-veil-mode="boot"
+      data-covered="true"
       aria-hidden="true"
     >
       <div className="paper-veil__fallback" />
       <div ref={hostRef} className="paper-veil__gl" />
 
       <div className="veil-boot" data-veil-boot>
+        <svg width="0" height="0" className="logo-odo__defs" aria-hidden="true">
+          <defs>
+            <filter id="boot-odo-blur" x="-15%" y="-45%" width="130%" height="190%">
+              <feGaussianBlur
+                id="boot-odo-fe"
+                in="SourceGraphic"
+                stdDeviation="0 0"
+              />
+            </filter>
+          </defs>
+        </svg>
+
         <div className="veil-boot__mark" data-veil-out>
           <span className="veil-boot__circle">H</span>
           <span className="veil-boot__box">R</span>

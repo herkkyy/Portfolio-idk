@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { scrollToTarget } from "@/engine";
 import { isMobile, prefersReducedMotion } from "@/engine/env";
 import { usePage } from "@/engine/next";
 import type { SiteDictionary } from "@/data/types";
@@ -15,7 +16,9 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 
 export function DecideBand({ dict }: { dict: SiteDictionary }) {
   const secRef = useRef<HTMLElement>(null);
+  const stRef = useRef<ScrollTrigger | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
+  const selRef = useRef<HTMLDivElement>(null);
   const sentenceRef = useRef<HTMLParagraphElement>(null);
   const keyRef = useRef<HTMLElement>(null);
   const uPathRef = useRef<SVGPathElement>(null);
@@ -28,28 +31,29 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
   const valAccentRef = useRef<HTMLSpanElement>(null);
   const valLineRef = useRef<HTMLSpanElement>(null);
 
-  const [activeStage, setActiveStage] = useState(4);
-  const activeStageRef = useRef(4);
+  const [activeStage, setActiveStage] = useState(0);
+  const activeStageRef = useRef(0);
 
   const applyProgress = useCallback(
     (p: number) => {
       const board = boardRef.current;
+      const sel = selRef.current;
       const sent = sentenceRef.current;
       const keyEl = keyRef.current;
       const uPath = uPathRef.current;
       if (!board || !sent || !keyEl || !uPath) return;
 
-      const s1 = smooth(clamp01(p / 0.2));
-      const s2 = smooth(clamp01((p - 0.2) / 0.2));
-      const s3 = smooth(clamp01((p - 0.4) / 0.2));
-      const s4 = smooth(clamp01((p - 0.6) / 0.2));
-      const s5 = smooth(clamp01((p - 0.8) / 0.2));
+      const s1 = smooth(clamp01(p / 0.22));
+      const s2 = smooth(clamp01((p - 0.2) / 0.22));
+      const s3 = smooth(clamp01((p - 0.4) / 0.22));
+      const s4 = smooth(clamp01((p - 0.6) / 0.22));
+      const s5 = smooth(clamp01((p - 0.78) / 0.22));
 
-      const maxFs = Math.min(62, Math.max(30, window.innerWidth * 0.044));
-      const fs = lerp(20, maxFs, s1);
-      const wght = Math.round(lerp(380, 820, s2));
-      const ls = lerp(0.035, -0.032, s3);
-      const lh = lerp(1.46, 1.08, s3);
+      const maxFs = Math.min(58, Math.max(30, window.innerWidth * 0.041));
+      const fs = lerp(24, maxFs, s1);
+      const wght = Math.round(lerp(400, 820, s2));
+      const ls = lerp(0.028, -0.032, s3);
+      const lh = lerp(1.42, 1.08, s3);
 
       sent.style.fontSize = `${fs.toFixed(1)}px`;
       sent.style.fontWeight = String(wght);
@@ -57,14 +61,16 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
       sent.style.letterSpacing = `${ls.toFixed(3)}em`;
       sent.style.lineHeight = lh.toFixed(2);
 
-      board.style.backgroundColor = s4 > 0.45 ? "#101320" : "#17171a";
+      board.style.backgroundColor =
+        s4 > 0.4 ? "rgba(16, 20, 36, 0.90)" : "rgba(21, 21, 24, 0.86)";
       keyEl.style.color = s4 > 0.15 ? "#ff5b2e" : "#f5f5f3";
 
       const totalLen = uPath.getTotalLength() || 240;
       uPath.style.strokeDasharray = String(totalLen);
       uPath.style.strokeDashoffset = String(totalLen * (1 - s5));
 
-      if (valSizeRef.current) valSizeRef.current.textContent = `${Math.round(fs)} px`;
+      if (valSizeRef.current)
+        valSizeRef.current.textContent = `${Math.round(fs)} px`;
       if (valWeightRef.current) valWeightRef.current.textContent = String(wght);
       if (valTrackRef.current)
         valTrackRef.current.textContent = `${(ls * 100).toFixed(1)}%`;
@@ -75,7 +81,8 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
         valLineRef.current.textContent =
           s5 > 0.08 ? `${Math.round(s5 * 100)}%` : dict.decide.fields.off;
 
-      const r = sent.getBoundingClientRect();
+      const boxEl = sel || sent;
+      const r = boxEl.getBoundingClientRect();
       if (dimBadgeRef.current && r.width > 0) {
         dimBadgeRef.current.textContent = `${Math.round(r.width)} × ${Math.round(
           r.height
@@ -97,24 +104,42 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
 
     if (prefersReducedMotion() || isMobile()) {
       applyProgress(1);
+      stRef.current = null;
       return;
     }
 
-    applyProgress(0);
+    applyProgress(0.05);
     const st = ScrollTrigger.create({
       trigger: sec,
       start: "top top",
-      end: "+=320%",
+      end: "+=185%",
       pin: true,
-      scrub: 0.35,
+      pinSpacing: true,
+      anticipatePin: 1,
+      scrub: 0.3,
       invalidateOnRefresh: true,
       onUpdate: (self) => applyProgress(self.progress),
     });
+    stRef.current = st;
 
-    return () => st.kill();
+    return () => {
+      stRef.current = null;
+      st.kill();
+    };
   }, [applyProgress]);
 
   usePage(setup);
+
+  const jumpToStage = (idx: number) => {
+    const targetProg = idx === 0 ? 0.08 : (idx + 0.92) / 5;
+    const st = stRef.current;
+    if (st) {
+      const y = st.start + (st.end - st.start) * targetProg;
+      scrollToTarget(y);
+    } else {
+      applyProgress(targetProg);
+    }
+  };
 
   const currentStage = dict.decide.stages[activeStage] || dict.decide.stages[0];
 
@@ -125,7 +150,11 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
           <span className="decide-eyebrow">
             {dict.decide.eyebrow} · 0{activeStage + 1} / 05
           </span>
-          <div className="decide-steps" role="tablist" aria-label={dict.decide.eyebrow}>
+          <div
+            className="decide-steps"
+            role="tablist"
+            aria-label={dict.decide.eyebrow}
+          >
             {dict.decide.stages.map((st, idx) => (
               <button
                 key={st.label}
@@ -135,7 +164,7 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
                 className={`decide-step-pill ${
                   idx === activeStage ? "is-active" : ""
                 }`}
-                onClick={() => applyProgress((idx + 1) / 5)}
+                onClick={() => jumpToStage(idx)}
               >
                 <span>0{idx + 1}</span>
                 <span>{st.label}</span>
@@ -149,43 +178,60 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
             <div className="decide-board__chrome">
               <span>{dict.decide.boardName}</span>
               <span ref={dimBadgeRef} className="decide-board__dim">
-                680 × 180
+                360 × 124
               </span>
             </div>
 
-            <div className="decide-selection">
-              <span className="decide-corner decide-corner--nw" aria-hidden="true" />
-              <span className="decide-corner decide-corner--ne" aria-hidden="true" />
-              <span className="decide-corner decide-corner--sw" aria-hidden="true" />
-              <span className="decide-corner decide-corner--se" aria-hidden="true" />
+            <div className="decide-board__center">
+              <div ref={selRef} className="decide-selection">
+                <span
+                  className="decide-corner decide-corner--nw"
+                  aria-hidden="true"
+                />
+                <span
+                  className="decide-corner decide-corner--ne"
+                  aria-hidden="true"
+                />
+                <span
+                  className="decide-corner decide-corner--sw"
+                  aria-hidden="true"
+                />
+                <span
+                  className="decide-corner decide-corner--se"
+                  aria-hidden="true"
+                />
 
-              <p ref={sentenceRef} className="decide-sentence">
-                {dict.decide.textLead}{" "}
-                <em ref={keyRef} className="decide-key">
-                  {dict.decide.textKey}
-                  <svg
-                    className="decide-underline"
-                    viewBox="0 0 240 14"
-                    fill="none"
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                  >
-                    <path
-                      ref={uPathRef}
-                      d="M3 10.5C68 3.6 168 3.2 237 9.2"
-                      stroke="#ff5b2e"
-                      strokeWidth="3.2"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                </em>
-              </p>
+                <p ref={sentenceRef} className="decide-sentence">
+                  {dict.decide.textLead}{" "}
+                  <em ref={keyRef} className="decide-key">
+                    {dict.decide.textKey}
+                    <svg
+                      className="decide-underline"
+                      viewBox="0 0 240 14"
+                      fill="none"
+                      preserveAspectRatio="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        ref={uPathRef}
+                        d="M3 10.5C68 3.6 168 3.2 237 9.2"
+                        stroke="#ff5b2e"
+                        strokeWidth="3.2"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </em>
+                </p>
+              </div>
             </div>
 
             <p className="decide-say">{currentStage.say}</p>
           </div>
 
-          <aside className="decide-inspector" aria-label="Typography and token inspector">
+          <aside
+            className="decide-inspector"
+            aria-label="Typography and token inspector"
+          >
             <div className="decide-field">
               <span>{dict.decide.fields.font}</span>
               <strong>Mona Sans</strong>
@@ -196,7 +242,7 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
               }`}
             >
               <span>{dict.decide.fields.size}</span>
-              <strong ref={valSizeRef}>56 px</strong>
+              <strong ref={valSizeRef}>26 px</strong>
             </div>
             <div
               className={`decide-field ${
@@ -204,7 +250,7 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
               }`}
             >
               <span>{dict.decide.fields.weight}</span>
-              <strong ref={valWeightRef}>820</strong>
+              <strong ref={valWeightRef}>400</strong>
             </div>
             <div
               className={`decide-field ${
@@ -212,7 +258,7 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
               }`}
             >
               <span>{dict.decide.fields.tracking}</span>
-              <strong ref={valTrackRef}>-3.2%</strong>
+              <strong ref={valTrackRef}>2.8%</strong>
             </div>
             <div
               className={`decide-field ${
@@ -220,7 +266,7 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
               }`}
             >
               <span>{dict.decide.fields.leading}</span>
-              <strong ref={valLeadRef}>1.08</strong>
+              <strong ref={valLeadRef}>1.42</strong>
             </div>
             <div
               className={`decide-field ${
@@ -228,7 +274,7 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
               }`}
             >
               <span>{dict.decide.fields.accent}</span>
-              <strong ref={valAccentRef}>#FF5B2E</strong>
+              <strong ref={valAccentRef}>#F5F5F3</strong>
             </div>
             <div
               className={`decide-field ${
@@ -236,7 +282,7 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
               }`}
             >
               <span>{dict.decide.fields.underline}</span>
-              <strong ref={valLineRef}>100%</strong>
+              <strong ref={valLineRef}>{dict.decide.fields.off}</strong>
             </div>
           </aside>
         </div>

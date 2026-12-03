@@ -17,6 +17,7 @@ export type PageFn = (page: {
 }) => void | (() => void);
 
 const pageFns = new Set<PageFn>();
+const fnCleanups = new Map<PageFn, () => void>();
 const cleanups: (() => void)[] = [];
 let ctx: gsap.Context | null = null;
 let intro: gsap.core.Timeline | null = null;
@@ -28,13 +29,23 @@ export function onPage(fn: PageFn) {
   if (ready) runPageFn(fn);
   return () => {
     pageFns.delete(fn);
+    const off = fnCleanups.get(fn);
+    if (off) {
+      fnCleanups.delete(fn);
+      off();
+    }
   };
 }
 
 function runPageFn(fn: PageFn) {
+  const prev = fnCleanups.get(fn);
+  if (prev) {
+    fnCleanups.delete(fn);
+    prev();
+  }
   ctx?.add(() => {
     const c = fn({ intro: intro!, path: location.pathname });
-    if (typeof c === "function") cleanups.push(c);
+    if (typeof c === "function") fnCleanups.set(fn, c);
   });
 }
 
@@ -57,7 +68,7 @@ function initPage() {
   });
   ready = true;
   pageFns.forEach(runPageFn);
-  gsap.delayedCall(0.03, () => ScrollTrigger.refresh());
+  gsap.delayedCall(0.05, () => ScrollTrigger.refresh());
 }
 
 export async function boot(setup?: () => void) {
@@ -71,6 +82,7 @@ export async function boot(setup?: () => void) {
   initPage();
   await runLoader();
   startScroll();
+  ScrollTrigger.refresh();
   intro?.play();
 }
 
@@ -82,6 +94,8 @@ export async function leave(nextHref?: string) {
 export function cleanup() {
   if (!ready) return;
   ready = false;
+  fnCleanups.forEach((off) => off());
+  fnCleanups.clear();
   cleanups.splice(0).forEach((c) => c());
   ctx?.revert();
   ctx = null;
@@ -94,6 +108,7 @@ export async function enter({ transition = true, scrollTop = true } = {}) {
   initPage();
   if (transition) await playEnter();
   startScroll();
+  ScrollTrigger.refresh();
   intro?.play();
   if (location.hash) {
     const el = document.querySelector(location.hash);

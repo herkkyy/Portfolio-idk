@@ -1,6 +1,6 @@
 import { gsap } from "gsap";
 import { prefersReducedMotion } from "./env";
-import { setVeilMode, syncVeilDom, veilState } from "./veil";
+import { isBootBusy, setVeilMode, syncVeilDom, veilState } from "./veil";
 
 export type Transition = {
   leave: (nextHref?: string) => Promise<unknown> | gsap.core.Animation;
@@ -11,22 +11,23 @@ let seedCounter = 2;
 
 let current: Transition = {
   leave: (nextHref) => {
+    if (isBootBusy()) return Promise.resolve();
     setVeilMode("nav");
     seedCounter += 1.37;
     veilState.seed = seedCounter;
-    veilState.uTop = 1.08;
-    veilState.uBot = -0.08;
+    veilState.uTop = 1.12;
+    veilState.uBot = -0.12;
     veilState.active = true;
     syncVeilDom();
 
     let dispatched = false;
     return gsap.to(veilState, {
-      uTop: -0.08,
-      duration: 0.64,
+      uTop: -0.12,
+      duration: 0.68,
       ease: "expo.inOut",
       onUpdate: () => {
         syncVeilDom();
-        if (!dispatched && veilState.uTop <= 0.18) {
+        if (!dispatched && veilState.uTop <= 0.16) {
           dispatched = true;
           window.dispatchEvent(
             new CustomEvent("rh:route-cover", { detail: { href: nextHref } })
@@ -36,9 +37,10 @@ let current: Transition = {
     });
   },
   enter: () => {
+    if (isBootBusy()) return Promise.resolve();
     setVeilMode("nav");
-    veilState.uTop = -0.08;
-    veilState.uBot = -0.08;
+    veilState.uTop = -0.12;
+    veilState.uBot = -0.12;
     veilState.active = true;
     syncVeilDom();
 
@@ -46,12 +48,12 @@ let current: Transition = {
     return gsap
       .timeline()
       .to(veilState, {
-        uBot: 1.08,
-        duration: 0.76,
+        uBot: 1.12,
+        duration: 0.82,
         ease: "expo.inOut",
         onUpdate: () => {
           syncVeilDom();
-          if (!dispatched && veilState.uBot >= 0.36) {
+          if (!dispatched && veilState.uBot >= 0.42) {
             dispatched = true;
             window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
           }
@@ -75,9 +77,11 @@ const reduced: Transition = {
     return Promise.resolve();
   },
   enter: () => {
-    veilState.active = false;
-    syncVeilDom();
-    window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
+    if (!isBootBusy()) {
+      veilState.active = false;
+      syncVeilDom();
+      window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
+    }
     return Promise.resolve();
   },
 };

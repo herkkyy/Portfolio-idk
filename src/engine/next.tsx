@@ -14,9 +14,9 @@ import {
 
 export function Engine({ setup }: { setup?: () => void }) {
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = usePathname() || "/";
   const mode = useRef<"idle" | "push" | "pop">("idle");
-  const first = useRef(true);
+  const lastEnteredPath = useRef<string>(pathname);
 
   useEffect(() => {
     boot(setup);
@@ -45,7 +45,6 @@ export function Engine({ setup }: { setup?: () => void }) {
       const url = new URL(a.href, location.href);
       if (url.origin !== location.origin) return;
 
-      // Same-page hash smooth scroll via Lenis
       if (url.pathname === location.pathname && url.hash) {
         const target = document.querySelector<HTMLElement>(url.hash);
         if (target) {
@@ -79,10 +78,11 @@ export function Engine({ setup }: { setup?: () => void }) {
   }, [router]);
 
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
+    // Guard against React Strict Mode double-effect firing during initial boot
+    if (lastEnteredPath.current === pathname) {
       return;
     }
+    lastEnteredPath.current = pathname;
     const pop = mode.current === "pop";
     mode.current = "idle";
     enter({ transition: !pop, scrollTop: !pop && !location.hash });

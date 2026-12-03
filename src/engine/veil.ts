@@ -8,13 +8,19 @@ export interface VeilState {
 }
 
 export const veilState: VeilState = {
-  uTop: -0.08,
-  uBot: -0.08,
+  uTop: -0.12,
+  uBot: -0.12,
   seed: 1.7,
   active: true,
 };
 
 let wakeRenderer: (() => void) | null = null;
+let bootBusy = false;
+
+export const isBootBusy = () => bootBusy;
+export const setBootBusy = (v: boolean) => {
+  bootBusy = v;
+};
 
 export function bindVeilWake(fn: (() => void) | null) {
   wakeRenderer = fn;
@@ -24,8 +30,15 @@ export function syncVeilDom() {
   const el =
     typeof document !== "undefined" ? document.getElementById("veil") : null;
   if (!el) return;
-  el.style.setProperty("--veil-top", `${Math.max(0, Math.min(1, veilState.uTop)) * 100}%`);
-  el.style.setProperty("--veil-bot", `${Math.max(0, Math.min(1, veilState.uBot)) * 100}%`);
+  const topPct = Math.max(0, Math.min(1, veilState.uTop)) * 100;
+  const botPct = Math.max(0, Math.min(1, veilState.uBot)) * 100;
+  el.style.setProperty("--veil-top", `${topPct}%`);
+  el.style.setProperty("--veil-bot", `${botPct}%`);
+
+  // Guarantee solid backing whenever the veil fully covers the viewport
+  const fullyCovered = veilState.uTop <= -0.04 && veilState.uBot <= -0.04;
+  el.dataset.covered = fullyCovered && veilState.active ? "true" : "false";
+
   if (veilState.active) {
     el.hidden = false;
     el.classList.add("is-active");

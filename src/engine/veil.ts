@@ -16,11 +16,33 @@ export const veilState: VeilState = {
 
 let wakeRenderer: (() => void) | null = null;
 let bootBusy = false;
+let veilReady = false;
+const readyResolvers: Array<() => void> = [];
 
 export const isBootBusy = () => bootBusy;
 export const setBootBusy = (v: boolean) => {
   bootBusy = v;
 };
+
+export function markVeilReady() {
+  if (veilReady) return;
+  veilReady = true;
+  while (readyResolvers.length) {
+    readyResolvers.shift()?.();
+  }
+}
+
+export function waitVeilReady(timeoutMs = 900): Promise<void> {
+  if (veilReady) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(done, timeoutMs);
+    readyResolvers.push(done);
+  });
+}
 
 export function bindVeilWake(fn: (() => void) | null) {
   wakeRenderer = fn;

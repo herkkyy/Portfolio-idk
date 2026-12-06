@@ -189,14 +189,22 @@ main:focus {
   z-index: 2;
 }
 
+/* Paper ripple sits inside its own clipped layer so sticky bottom edge stops at footer */
+.paper-clip-box {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: clip;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
 .paper-ripple-canvas {
   position: sticky;
   top: 0;
   left: 0;
   width: 100%;
   height: 100dvh;
-  margin-bottom: -100dvh;
-  z-index: 0;
   pointer-events: none;
 }
 
@@ -295,27 +303,25 @@ main:focus {
 }
 
 .veil-boot__window {
-  height: 1.05em;
+  position: relative;
+  min-width: 3.3ch;
+  height: 1.1em;
   overflow: hidden;
   font-family: var(--f-display);
   font-weight: 800;
   font-size: clamp(3.4rem, 2rem + 6vw, 7.2rem);
-  line-height: 1.05;
+  line-height: 1.1;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
 }
 
-.veil-boot__strip {
-  display: flex;
-  flex-direction: column;
-  will-change: transform;
-}
-
-.veil-boot__digit {
-  height: 1.05em;
+.veil-boot__slot {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  will-change: transform, opacity;
 }
 
 /* Custom cursor */
@@ -455,6 +461,7 @@ main:focus {
 }
 
 .logo-odo__slot {
+  position: relative;
   display: inline-block;
   height: 1.2em;
   overflow: hidden;
@@ -464,19 +471,24 @@ main:focus {
 .logo-odo__slot.is-collapsing {
   width: 0;
   opacity: 0;
-  transition: width 0.3s ease, opacity 0.2s ease;
+  transition: width 0.25s ease, opacity 0.2s ease;
 }
 
-.logo-odo__track {
-  display: flex;
-  flex-direction: column;
-  will-change: transform;
-}
-
-.logo-odo__ch {
-  height: 1.2em;
+.logo-odo__old {
+  position: absolute;
+  left: 0;
+  top: 0;
   display: inline-flex;
   align-items: center;
+  height: 1.2em;
+  will-change: transform, opacity;
+}
+
+.logo-odo__new {
+  display: inline-flex;
+  align-items: center;
+  height: 1.2em;
+  will-change: transform, opacity;
 }
 
 .bar-center {
@@ -1122,9 +1134,16 @@ button:hover .roll-text::after {
   gap: 0.65rem;
 }
 
-/* Home Beat 2: Pinned 5-Stage Decide Inspector */
+/* Home Beat 2: Sticky 5-Stage Decide Inspector */
+.decide-track {
+  position: relative;
+  min-height: 235dvh;
+}
+
 .decide-section {
-  min-height: 100dvh;
+  position: sticky;
+  top: 0;
+  height: 100dvh;
   color: var(--fg);
   padding: calc(var(--header-h) + 1rem) var(--gutter) 2.5rem;
   display: flex;
@@ -1610,7 +1629,7 @@ button:hover .roll-text::after {
 }
 
 .outro-band {
-  padding: clamp(3rem, 7vh, 5.2rem) 0 clamp(3.6rem, 8vh, 6rem);
+  padding: clamp(3.6rem, 7vh, 5.2rem) 0 clamp(2.2rem, 4vh, 3rem);
   overflow: hidden;
 }
 
@@ -1693,9 +1712,9 @@ button:hover .roll-text::after {
 }
 
 .outro-disc {
-  min-width: 220px;
-  min-height: 112px;
-  padding: 1.25rem 2rem;
+  min-width: 210px;
+  min-height: 92px;
+  padding: 1rem 2rem;
   border-radius: 999px;
   background: var(--cobalt);
   color: #f5f5f3;
@@ -3554,6 +3573,17 @@ button:hover .roll-text::after {
 
 /* Tablet / Small Laptop Reflow (641px to 1060px) */
 @media (max-width: 1060px) {
+  .decide-track {
+    min-height: auto;
+  }
+
+  .decide-section {
+    position: static;
+    height: auto;
+    min-height: auto;
+    padding-block: 3.5rem;
+  }
+
   .edge-files {
     display: none;
   }

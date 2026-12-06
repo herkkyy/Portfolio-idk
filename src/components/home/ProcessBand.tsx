@@ -211,31 +211,12 @@ export function ProcessBand({ dict }: { dict: SiteDictionary }) {
 
           <div className="outro-cta-pair">
             <Link
-              href={prefixPath(dict.lang, "/work")}
+              href={prefixPath(dict.lang, "/about")}
               className="outro-disc"
             >
               <span className="outro-disc__top">{dict.outro.ctaTop}</span>
               <strong className="outro-disc__bot">{dict.outro.ctaBottom}</strong>
             </Link>
-
-            <div className="outro-sublinks">
-              <Link
-                href={prefixPath(dict.lang, "/record")}
-                className="btn-fill btn-fill--ghost"
-                data-fill
-              >
-                <span className="btn-fill__bg" aria-hidden="true" />
-                <span>{dict.nav.ledger}</span>
-              </Link>
-              <Link
-                href={prefixPath(dict.lang, "/about")}
-                className="btn-fill btn-fill--ghost"
-                data-fill
-              >
-                <span className="btn-fill__bg" aria-hidden="true" />
-                <span>{dict.nav.about}</span>
-              </Link>
-            </div>
           </div>
         </div>
       </section>

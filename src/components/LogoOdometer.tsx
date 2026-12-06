@@ -35,15 +35,28 @@ export function LogoOdometer({
   const colsRef = useRef<HTMLSpanElement>(null);
 
   const resolvedLabel = routeBadgeForPath(pathname, lang);
-  const [pair, setPair] = useState<{ prev: string; next: string; seq: number }>(
-    () => ({ prev: resolvedLabel, next: resolvedLabel, seq: 0 })
-  );
+  const [pair, setPair] = useState<{
+    prev: string;
+    next: string;
+    seq: number;
+    rolling: boolean;
+  }>(() => ({
+    prev: resolvedLabel,
+    next: resolvedLabel,
+    seq: 0,
+    rolling: false,
+  }));
 
   useEffect(() => {
     const triggerLabel = (nextWord: string) => {
       setPair((cur) => {
         if (cur.next === nextWord) return cur;
-        return { prev: cur.next, next: nextWord, seq: cur.seq + 1 };
+        return {
+          prev: cur.next,
+          next: nextWord,
+          seq: cur.seq + 1,
+          rolling: true,
+        };
       });
     };
 
@@ -62,38 +75,64 @@ export function LogoOdometer({
   }, [pathname, lang]);
 
   useEffect(() => {
-    if (pair.seq === 0 || prefersReducedMotion()) return;
+    if (!pair.rolling || pair.seq === 0) return;
+    if (prefersReducedMotion()) {
+      const raf = requestAnimationFrame(() =>
+        setPair((cur) =>
+          cur.seq === pair.seq ? { ...cur, rolling: false } : cur
+        )
+      );
+      return () => cancelAnimationFrame(raf);
+    }
+
     const wrap = colsRef.current;
     const blur = blurRef.current;
     if (!wrap) return;
 
-    const tracks = wrap.querySelectorAll<HTMLElement>("[data-odo-track]");
+    const oldEls = wrap.querySelectorAll<HTMLElement>("[data-odo-old]");
+    const newEls = wrap.querySelectorAll<HTMLElement>("[data-odo-new]");
     const blurState = { y: 0 };
 
     const tl = gsap.timeline({
       onComplete: () => {
         if (blur) blur.setAttribute("stdDeviation", "0 0");
+        // Drop per-char wrappers once settled so proportional kerning is natural
+        setPair((cur) =>
+          cur.seq === pair.seq ? { ...cur, rolling: false } : cur
+        );
       },
     });
 
     tl.fromTo(
-      tracks,
-      { yPercent: 0 },
+      oldEls,
+      { yPercent: 0, opacity: 1 },
       {
-        yPercent: -50,
-        duration: 0.52,
-        stagger: 0.032,
-        ease: "expo.out",
+        yPercent: -115,
+        opacity: 0,
+        duration: 0.42,
+        stagger: 0.028,
+        ease: "expo.inOut",
       },
       0
+    ).fromTo(
+      newEls,
+      { yPercent: 115, opacity: 0.4 },
+      {
+        yPercent: 0,
+        opacity: 1,
+        duration: 0.48,
+        stagger: 0.028,
+        ease: "expo.out",
+      },
+      0.03
     );
 
     if (blur) {
       tl.to(
         blurState,
         {
-          y: 3.4,
-          duration: 0.16,
+          y: 2.8,
+          duration: 0.14,
           ease: "power2.out",
           onUpdate: () =>
             blur.setAttribute("stdDeviation", `0 ${blurState.y.toFixed(2)}`),
@@ -103,19 +142,19 @@ export function LogoOdometer({
         blurState,
         {
           y: 0,
-          duration: 0.34,
+          duration: 0.32,
           ease: "power2.out",
           onUpdate: () =>
             blur.setAttribute("stdDeviation", `0 ${blurState.y.toFixed(2)}`),
         },
-        0.16
+        0.14
       );
     }
 
     return () => {
       tl.kill();
     };
-  }, [pair]);
+  }, [pair.rolling, pair.seq]);
 
   const maxLen = Math.max(pair.prev.length, pair.next.length);
   const chars = Array.from({ length: maxLen }, (_, i) => ({
@@ -140,15 +179,15 @@ export function LogoOdometer({
       <span className="logo-odo__circle">H</span>
       <span
         ref={colsRef}
-        key={pair.seq}
+        key={pair.rolling ? `roll-${pair.seq}` : `settle-${pair.seq}`}
         className="logo-odo__capsule"
         style={
-          pair.seq > 0 && !prefersReducedMotion()
+          pair.rolling && !prefersReducedMotion()
             ? { filter: `url(#${filterId})` }
             : undefined
         }
       >
-        {pair.seq === 0 ? (
+        {!pair.rolling ? (
           <span className="logo-odo__static">{pair.next}</span>
         ) : (
           chars.map((c, idx) => (
@@ -156,9 +195,12 @@ export function LogoOdometer({
               key={idx}
               className={`logo-odo__slot ${!c.newCh ? "is-collapsing" : ""}`}
             >
-              <span className="logo-odo__track" data-odo-track>
-                <span className="logo-odo__ch">{c.oldCh || "\u00A0"}</span>
-                <span className="logo-odo__ch">{c.newCh || "\u00A0"}</span>
+              {/* Outgoing glyph is positioned absolutely so incoming glyph dictates natural kerning width */}
+              <span className="logo-odo__old" data-odo-old>
+                {c.oldCh}
+              </span>
+              <span className="logo-odo__new" data-odo-new>
+                {c.newCh}
               </span>
             </span>
           ))

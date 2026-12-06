@@ -215,7 +215,10 @@ export function HeroBand({ dict }: { dict: SiteDictionary }) {
       }
     };
 
-    if (document.documentElement.classList.contains("is-loaded")) {
+    const veilActive = document
+      .getElementById("veil")
+      ?.classList.contains("is-active");
+    if (document.documentElement.classList.contains("is-loaded") && !veilActive) {
       const t = setTimeout(runLiveBuild, 80);
       return () => {
         clearTimeout(t);

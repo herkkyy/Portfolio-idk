@@ -97,9 +97,14 @@ export function FluidWordmark({
     if (!wrap || !host || prefersReducedMotion()) return;
 
     let disposed = false;
+    let started = false;
     let cleanupFn: (() => void) | undefined;
+    let startTimer: ReturnType<typeof setTimeout> | null = null;
+    let removeGate: (() => void) | null = null;
 
-    (async () => {
+    const mountShader = async () => {
+      if (disposed || started) return;
+      started = true;
       try {
         const { Renderer, Program, Mesh, Triangle, Texture, Vec2, Vec4 } =
           await import("ogl");
@@ -273,10 +278,48 @@ export function FluidWordmark({
       } catch {
         // Static DOM wordmark stays visible if WebGL is unavailable
       }
-    })();
+    };
+
+    const scheduleMount = () => {
+      if (disposed) return;
+      if (variant === "footer") {
+        const lazyIo = new IntersectionObserver(
+          ([entry]) => {
+            if (!entry.isIntersecting) return;
+            lazyIo.disconnect();
+            mountShader();
+          },
+          { rootMargin: "320px" }
+        );
+        lazyIo.observe(wrap);
+        const prevRemove = removeGate;
+        removeGate = () => {
+          prevRemove?.();
+          lazyIo.disconnect();
+        };
+        return;
+      }
+      mountShader();
+    };
+
+    if (document.documentElement.classList.contains("is-veil-done")) {
+      scheduleMount();
+    } else {
+      const onDone = () => {
+        removeGate?.();
+        removeGate = null;
+        if (startTimer) clearTimeout(startTimer);
+        scheduleMount();
+      };
+      window.addEventListener("rh:veil-done", onDone, { once: true });
+      removeGate = () => window.removeEventListener("rh:veil-done", onDone);
+      startTimer = setTimeout(onDone, 2800);
+    }
 
     return () => {
       disposed = true;
+      removeGate?.();
+      if (startTimer) clearTimeout(startTimer);
       cleanupFn?.();
     };
   }, [text, variant]);

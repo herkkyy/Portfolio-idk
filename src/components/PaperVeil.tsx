@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { gsap } from "gsap";
 import { prefersReducedMotion } from "@/engine/env";
-import { BOOT_STEPS, bindVeilWake, veilState } from "@/engine/veil";
+import { bindVeilWake, markVeilReady, veilState } from "@/engine/veil";
 
 const VERT = /* glsl */ `
 attribute vec2 uv;
@@ -38,29 +37,28 @@ float vnoise(float x, float salt) {
   return mix(hash12(vec2(i, uSeed + salt)), hash12(vec2(i + 1.0, uSeed + salt)), u);
 }
 
-// Ridged multi-octave paper rip profile matching Carter's wide organic deckle edge
 float tearOuter(float xPx, float salt) {
   float nx = xPx / max(uRes.x, 360.0);
-  float sweep = (vnoise(nx * 2.6, salt) - 0.5) * 44.0;
-  float ridge = (abs(vnoise(nx * 7.5, salt + 3.1) - 0.5) * 2.0 - 0.5) * 22.0;
-  float notch = (vnoise(xPx * 0.055, salt + 7.4) - 0.5) * 11.0;
-  float teeth = (vnoise(xPx * 0.24, salt + 13.2) - 0.5) * 4.8;
+  float sweep = (vnoise(nx * 1.55, salt) - 0.5) * 48.0;
+  float ridge = (abs(vnoise(nx * 4.2, salt + 3.1) - 0.5) * 2.0 - 0.5) * 16.0;
+  float notch = (vnoise(xPx * 0.032, salt + 7.4) - 0.5) * 6.5;
+  float teeth = (vnoise(xPx * 0.16, salt + 13.2) - 0.5) * 3.0;
   return sweep + ridge + notch + teeth;
 }
 
 float pulpSpan(float xPx, float salt) {
   float nx = xPx / max(uRes.x, 360.0);
-  float broad = vnoise(nx * 3.8, salt + 19.3);
-  float jag = vnoise(nx * 14.0, salt + 27.1);
-  float grain = vnoise(xPx * 0.12, salt + 33.7);
-  return 22.0 + broad * 34.0 + jag * 14.0 + grain * 6.0;
+  float broad = vnoise(nx * 2.4, salt + 19.3);
+  float jag = vnoise(nx * 8.5, salt + 27.1);
+  float grain = vnoise(xPx * 0.09, salt + 33.7);
+  return 18.0 + broad * 26.0 + jag * 9.0 + grain * 4.5;
 }
 
 void main() {
   vec2 px = vec2(vUv.x * uRes.x, (1.0 - vUv.y) * uRes.y);
   float H = max(uRes.y, 1.0);
 
-  vec2 fiberUv = fract(px / 320.0);
+  vec2 fiberUv = fract(px / 256.0);
   vec3 fiberTex = texture2D(tFiber, fiberUv).rgb;
   float microFuzz = (fiberTex.g - 0.5) * 5.5;
 
@@ -88,13 +86,11 @@ void main() {
       ? clamp((px.y - topOuter) / max(1.0, topInner - topOuter), 0.0, 1.0)
       : clamp((botOuter - px.y) / max(1.0, botOuter - botInner), 0.0, 1.0);
 
-    // Feathered fibrous outer edge + stepped paper ply shading toward dark cardstock
     float outerAlpha = smoothstep(0.0, 0.08 + (1.0 - fiberTex.r) * 0.09, t);
     float plyStep = smoothstep(0.58, 0.96, t);
     vec3 warmPulp = vec3(0.895, 0.885, 0.862) * 0.58 + fiberTex * 0.46;
     vec3 innerPly = vec3(0.755, 0.745, 0.722) * 0.65 + fiberTex * 0.35;
     vec3 pulpCol = mix(warmPulp, innerPly, plyStep * 0.68);
-    // Crisp dark coating lip right where the black surface tore
     pulpCol *= 1.0 - 0.22 * smoothstep(0.90, 1.0, t);
     gl_FragColor = vec4(pulpCol, outerAlpha);
     return;
@@ -102,7 +98,7 @@ void main() {
 
   float grain = (hash12(floor(px * 0.5)) - 0.5) * 0.022;
   float fiberLift = (fiberTex.r - 0.5) * 0.020;
-  float vCrease = (exp(-pow((px.x - uRes.x * 0.50) * 0.85, 2.0)) - exp(-pow((px.x - uRes.x * 0.50 - 1.5) * 0.85, 2.0))) * 0.018;
+  float vCrease = (exp(-pow((px.x - uRes.x * 0.50) * 0.85, 2.0)) - exp(-pow((px.x - uRes.x * 0.50 - 1.5) * 0.85, 2.0))) * 0.016;
   vec3 stock = vec3(0.110, 0.110, 0.115) + grain + fiberLift + vCrease;
   gl_FragColor = vec4(stock, 1.0);
 }
@@ -110,11 +106,11 @@ void main() {
 
 function buildFiberCanvas(): HTMLCanvasElement {
   const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 512;
+  c.width = 256;
+  c.height = 256;
   const ctx = c.getContext("2d")!;
   ctx.fillStyle = "#e8e5dd";
-  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillRect(0, 0, 256, 256);
 
   let s = 48271;
   const rnd = () => {
@@ -122,23 +118,23 @@ function buildFiberCanvas(): HTMLCanvasElement {
     return (s - 1) / 2147483646;
   };
 
-  for (let i = 0; i < 260; i++) {
-    const x = rnd() * 512;
-    const y = rnd() * 512;
-    const rx = 8 + rnd() * 26;
-    const ry = 3 + rnd() * 11;
+  for (let i = 0; i < 120; i++) {
+    const x = rnd() * 256;
+    const y = rnd() * 256;
+    const rx = 5 + rnd() * 14;
+    const ry = 2 + rnd() * 6;
     const v = Math.round(212 + rnd() * 36);
-    ctx.fillStyle = `rgba(${v},${v - 2},${v - 6},0.34)`;
+    ctx.fillStyle = `rgba(${v},${v - 2},${v - 6},0.32)`;
     ctx.beginPath();
     ctx.ellipse(x, y, rx, ry, rnd() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  ctx.lineWidth = 0.9;
-  for (let i = 0; i < 3200; i++) {
-    const x = rnd() * 512;
-    const y = rnd() * 512;
-    const len = 6 + rnd() * 20;
+  ctx.lineWidth = 0.85;
+  for (let i = 0; i < 900; i++) {
+    const x = rnd() * 256;
+    const y = rnd() * 256;
+    const len = 4 + rnd() * 14;
     const ang = (rnd() - 0.5) * 1.15;
     ctx.strokeStyle =
       rnd() > 0.44 ? "rgba(255,254,250,0.48)" : "rgba(162,157,148,0.34)";
@@ -146,16 +142,16 @@ function buildFiberCanvas(): HTMLCanvasElement {
     ctx.moveTo(x, y);
     ctx.quadraticCurveTo(
       x + Math.cos(ang) * len * 0.5,
-      y + Math.sin(ang) * len * 0.5 + (rnd() - 0.5) * 3.5,
+      y + Math.sin(ang) * len * 0.5 + (rnd() - 0.5) * 2.5,
       x + Math.cos(ang) * len,
       y + Math.sin(ang) * len
     );
     ctx.stroke();
   }
 
-  for (let i = 0; i < 380; i++) {
-    ctx.fillStyle = "rgba(128,124,116,0.24)";
-    ctx.fillRect(rnd() * 512, rnd() * 512, 1.4, 1.4);
+  for (let i = 0; i < 160; i++) {
+    ctx.fillStyle = "rgba(128,124,116,0.22)";
+    ctx.fillRect(rnd() * 256, rnd() * 256, 1.2, 1.2);
   }
 
   return c;
@@ -223,29 +219,35 @@ export function PaperVeil() {
         };
         resize();
 
-        let running = false;
-        const renderOnce = () => {
-          program.uniforms.uTop.value = veilState.uTop;
-          program.uniforms.uBot.value = veilState.uBot;
-          program.uniforms.uSeed.value = veilState.seed;
-          renderer.render({ scene: mesh });
-          if (!veilState.active && running) {
-            running = false;
-            gsap.ticker.remove(renderOnce);
+        let lastTop = Number.NaN;
+        let lastBot = Number.NaN;
+        let lastSeed = Number.NaN;
+
+        const renderOnce = (force = false) => {
+          if (
+            !force &&
+            veilState.uTop === lastTop &&
+            veilState.uBot === lastBot &&
+            veilState.seed === lastSeed
+          ) {
+            return;
           }
+          lastTop = veilState.uTop;
+          lastBot = veilState.uBot;
+          lastSeed = veilState.seed;
+          program.uniforms.uTop.value = lastTop;
+          program.uniforms.uBot.value = lastBot;
+          program.uniforms.uSeed.value = lastSeed;
+          renderer.render({ scene: mesh });
         };
 
-        // Paint the first WebGL frame BEFORE hiding the solid CSS fallback
-        renderOnce();
+        renderOnce(true);
         document.getElementById("veil")?.classList.add("has-gl");
+        markVeilReady();
 
         const wake = () => {
-          if (disposed) return;
-          if (!running) {
-            running = true;
-            gsap.ticker.add(renderOnce);
-          }
-          renderOnce();
+          if (disposed || !veilState.active) return;
+          renderOnce(false);
         };
 
         bindVeilWake(wake);
@@ -253,19 +255,19 @@ export function PaperVeil() {
 
         const onResize = () => {
           resize();
-          if (veilState.active) renderOnce();
+          if (veilState.active) renderOnce(true);
         };
         window.addEventListener("resize", onResize, { passive: true });
 
         cleanupFn = () => {
           bindVeilWake(null);
-          if (running) gsap.ticker.remove(renderOnce);
           window.removeEventListener("resize", onResize);
           document.getElementById("veil")?.classList.remove("has-gl");
           host.innerHTML = "";
         };
       } catch {
         // Solid CSS fallback remains active if WebGL is unavailable
+        markVeilReady();
       }
     })();
 
@@ -287,32 +289,20 @@ export function PaperVeil() {
       <div ref={hostRef} className="paper-veil__gl" />
 
       <div className="veil-boot" data-veil-boot>
-        <svg width="0" height="0" className="logo-odo__defs" aria-hidden="true">
-          <defs>
-            <filter id="boot-odo-blur" x="-15%" y="-45%" width="130%" height="190%">
-              <feGaussianBlur
-                id="boot-odo-fe"
-                in="SourceGraphic"
-                stdDeviation="0 0"
-              />
-            </filter>
-          </defs>
-        </svg>
-
         <div className="veil-boot__mark" data-veil-out>
           <span className="veil-boot__circle">H</span>
           <span className="veil-boot__box">R</span>
         </div>
 
+        {/* Exact 2-slot odometer so only one clean number rolls into view at a time */}
         <div className="veil-boot__odo" data-veil-out>
           <div className="veil-boot__window">
-            <div className="veil-boot__strip" data-veil-strip>
-              {BOOT_STEPS.map((val) => (
-                <span key={val} className="veil-boot__digit">
-                  {val}
-                </span>
-              ))}
-            </div>
+            <span className="veil-boot__slot veil-boot__slot--cur" data-veil-cur>
+              0
+            </span>
+            <span className="veil-boot__slot veil-boot__slot--next" data-veil-next>
+              5
+            </span>
           </div>
         </div>
       </div>

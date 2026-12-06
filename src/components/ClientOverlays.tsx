@@ -29,7 +29,10 @@ function ShellBody({ children }: { children: ReactNode }) {
       <Header />
       <PaperVeil />
       <div className={`page-sheet ${isWheelRoute ? "page-sheet--wheel" : ""}`}>
-        <PaperRippleCanvas />
+        {/* Confine sticky paper shader to page-sheet bounds so it never bleeds over the sticky footer */}
+        <div className="paper-clip-box" aria-hidden="true">
+          <PaperRippleCanvas />
+        </div>
         <main id="main" tabIndex={-1} className="page-main">
           {children}
         </main>

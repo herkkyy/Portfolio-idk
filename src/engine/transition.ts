@@ -15,19 +15,19 @@ let current: Transition = {
     setVeilMode("nav");
     seedCounter += 1.37;
     veilState.seed = seedCounter;
-    veilState.uTop = 1.12;
-    veilState.uBot = -0.12;
+    veilState.uTop = 1.08;
+    veilState.uBot = -0.08;
     veilState.active = true;
     syncVeilDom();
 
     let dispatched = false;
     return gsap.to(veilState, {
-      uTop: -0.12,
-      duration: 0.68,
-      ease: "expo.inOut",
+      uTop: -0.08,
+      duration: 0.62,
+      ease: "power2.inOut",
       onUpdate: () => {
         syncVeilDom();
-        if (!dispatched && veilState.uTop <= 0.16) {
+        if (!dispatched && veilState.uTop <= 0.12) {
           dispatched = true;
           window.dispatchEvent(
             new CustomEvent("rh:route-cover", { detail: { href: nextHref } })
@@ -39,8 +39,8 @@ let current: Transition = {
   enter: () => {
     if (isBootBusy()) return Promise.resolve();
     setVeilMode("nav");
-    veilState.uTop = -0.12;
-    veilState.uBot = -0.12;
+    veilState.uTop = -0.08;
+    veilState.uBot = -0.08;
     veilState.active = true;
     syncVeilDom();
 
@@ -48,9 +48,9 @@ let current: Transition = {
     return gsap
       .timeline()
       .to(veilState, {
-        uBot: 1.12,
-        duration: 0.82,
-        ease: "expo.inOut",
+        uBot: 1.08,
+        duration: 0.74,
+        ease: "power2.inOut",
         onUpdate: () => {
           syncVeilDom();
           if (!dispatched && veilState.uBot >= 0.42) {

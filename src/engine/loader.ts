@@ -6,6 +6,7 @@ import {
   setVeilMode,
   syncVeilDom,
   veilState,
+  waitVeilReady,
 } from "./veil";
 
 function criticalAssets(): Promise<unknown>[] {
@@ -25,8 +26,9 @@ function criticalAssets(): Promise<unknown>[] {
 export async function runLoader(): Promise<void> {
   const root = document.getElementById("veil");
   if (!root) {
-    document.documentElement.classList.add("is-loaded");
+    document.documentElement.classList.add("is-loaded", "is-veil-done");
     window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
+    window.dispatchEvent(new CustomEvent("rh:veil-done"));
     return;
   }
 
@@ -38,70 +40,79 @@ export async function runLoader(): Promise<void> {
     setVeilMode("nav");
     const bootLayer = root.querySelector<HTMLElement>("[data-veil-boot]");
     if (bootLayer) bootLayer.hidden = true;
-    document.documentElement.classList.add("is-loaded");
+    document.documentElement.classList.add("is-loaded", "is-veil-done");
     window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
+    window.dispatchEvent(new CustomEvent("rh:veil-done"));
     return;
   }
 
   setBootBusy(true);
   setVeilMode("boot");
   veilState.seed = 1.7;
-  veilState.uTop = -0.12;
-  veilState.uBot = -0.12;
+  veilState.uTop = -0.1;
+  veilState.uBot = -0.08;
   veilState.active = true;
   syncVeilDom();
 
-  const strip = root.querySelector<HTMLElement>("[data-veil-strip]");
-  const blurFe = document.getElementById("boot-odo-fe");
+  const curSlot = root.querySelector<HTMLElement>("[data-veil-cur]");
+  const nextSlot = root.querySelector<HTMLElement>("[data-veil-next]");
   const outNodes = root.querySelectorAll<HTMLElement>("[data-veil-out]");
   const bootLayer = root.querySelector<HTMLElement>("[data-veil-boot]");
 
   const assetsReady = Promise.race([
     Promise.allSettled(criticalAssets()),
-    new Promise((r) => setTimeout(r, 2200)),
+    new Promise((r) => setTimeout(r, 2000)),
   ]);
 
-  if (strip) {
-    strip.style.transform = "translate3d(0, 0%, 0)";
-    if (blurFe) strip.style.filter = "url(#boot-odo-blur)";
+  if (curSlot && nextSlot) {
+    gsap.set(curSlot, { yPercent: 0, opacity: 1 });
+    gsap.set(nextSlot, { yPercent: 105, opacity: 0 });
   }
 
-  // Discrete smooth odometer snaps through [0, 5, 9, 17, 27, 39, 52, 64, 78, 89, 100]
+  // Wait briefly for the veil WebGL shader to finish compiling before stepping digits
+  await waitVeilReady(900);
+  await new Promise<void>((r) => requestAnimationFrame(() => r()));
+
+  // Smooth non-skippable Carter odometer stepping cleanly through 0 -> 100
   await Promise.all([
     assetsReady,
     new Promise<void>((resolve) => {
       const odoTl = gsap.timeline({
-        onComplete: () => {
-          if (blurFe) blurFe.setAttribute("stdDeviation", "0 0");
-          if (strip) strip.style.filter = "none";
-          resolve();
-        },
+        onComplete: () => resolve(),
       });
 
-      const pos = { y: 0, blur: 0 };
       for (let i = 1; i < BOOT_STEPS.length; i++) {
-        const targetPct = -(i / BOOT_STEPS.length) * 100;
-        const at = (i - 1) * 0.135;
-        odoTl.to(
-          pos,
-          {
-            y: targetPct,
-            duration: 0.125,
-            ease: "expo.out",
-            onStart: () => {
-              if (blurFe) blurFe.setAttribute("stdDeviation", "0 3.2");
-            },
-            onUpdate: () => {
-              if (strip) strip.style.transform = `translate3d(0, ${pos.y}%, 0)`;
-            },
-            onComplete: () => {
-              if (blurFe) blurFe.setAttribute("stdDeviation", "0 0");
-            },
-          },
-          at
-        );
+        const curVal = String(BOOT_STEPS[i - 1]);
+        const nextVal = String(BOOT_STEPS[i]);
+        const at = (i - 1) * 0.132;
+
+        odoTl
+          .add(() => {
+            if (!curSlot || !nextSlot) return;
+            curSlot.textContent = curVal;
+            nextSlot.textContent = nextVal;
+            gsap.set(curSlot, { yPercent: 0, opacity: 1 });
+            gsap.set(nextSlot, { yPercent: 105, opacity: 0.35 });
+          }, at)
+          .to(
+            curSlot,
+            { yPercent: -105, opacity: 0, duration: 0.115, ease: "expo.inOut" },
+            at
+          )
+          .to(
+            nextSlot,
+            { yPercent: 0, opacity: 1, duration: 0.115, ease: "expo.out" },
+            at
+          );
       }
-      odoTl.to({}, { duration: 0.16 });
+      odoTl.add(() => {
+        if (curSlot && nextSlot) {
+          curSlot.textContent = "100";
+          gsap.set(curSlot, { yPercent: 0, opacity: 1 });
+          gsap.set(nextSlot, { yPercent: 105, opacity: 0 });
+        }
+      }, (BOOT_STEPS.length - 1) * 0.132);
+      odoTl.to({}, { duration: 0.07 });
     }),
   ]);
 
@@ -114,31 +125,31 @@ export async function runLoader(): Promise<void> {
     tl.to(
       outNodes,
       {
-        y: -28,
+        y: -26,
         autoAlpha: 0,
-        duration: 0.32,
-        stagger: 0.04,
+        duration: 0.26,
+        stagger: 0.035,
         ease: "power2.in",
       },
-      0.04
+      0
     );
 
     tl.to(
       veilState,
       {
-        uBot: 1.12,
-        duration: 1.14,
-        ease: "expo.inOut",
+        uBot: 1.08,
+        duration: 0.94,
+        ease: "power2.inOut",
         onUpdate: () => {
           syncVeilDom();
-          if (!revealedDispatched && veilState.uBot >= 0.45) {
+          if (!revealedDispatched && veilState.uBot >= 0.42) {
             revealedDispatched = true;
             document.documentElement.classList.add("is-loaded");
             window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
           }
         },
       },
-      0.18
+      0.06
     );
   });
 
@@ -151,4 +162,6 @@ export async function runLoader(): Promise<void> {
     document.documentElement.classList.add("is-loaded");
     window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
   }
+  document.documentElement.classList.add("is-veil-done");
+  window.dispatchEvent(new CustomEvent("rh:veil-done"));
 }

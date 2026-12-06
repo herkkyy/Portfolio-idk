@@ -26,8 +26,8 @@ uniform float uForce;
 
 void main() {
   vec4 prev = texture2D(tPrev, vUv);
-  vec2 vel = (prev.xy * 2.0 - 1.0) * 0.945;
-  float energy = prev.z * 0.962;
+  vec2 vel = (prev.xy * 2.0 - 1.0) * 0.94;
+  float energy = prev.z * 0.955;
 
   if (uForce > 0.001) {
     float aspect = uRes.x / max(uRes.y, 1.0);
@@ -36,12 +36,12 @@ void main() {
 
     vec2 fwd = length(uDir) > 0.001 ? normalize(uDir) : vec2(1.0, 0.0);
     vec2 perp = vec2(-fwd.y, fwd.x);
-    float along = dot(p, fwd) / 0.145;
-    float across = dot(p, perp) / 0.082;
-    float falloff = exp(-(along * along + across * across) * 2.15);
+    float along = dot(p, fwd) / 0.14;
+    float across = dot(p, perp) / 0.08;
+    float falloff = exp(-(along * along + across * across) * 2.25);
 
-    vel = clamp(vel + uDir * (falloff * uForce * 0.72), vec2(-1.0), vec2(1.0));
-    energy = clamp(energy + falloff * uForce * 0.92, 0.0, 1.0);
+    vel = clamp(vel + uDir * (falloff * uForce * 0.68), vec2(-1.0), vec2(1.0));
+    energy = clamp(energy + falloff * uForce * 0.88, 0.0, 1.0);
   }
 
   gl_FragColor = vec4(vel * 0.5 + 0.5, energy, 1.0);
@@ -76,24 +76,23 @@ float vnoise2(vec2 p) {
 
 float foldLine(float coord, float target) {
   float d = coord - target;
-  float shade = exp(-d * d * 0.75);
-  float hilite = exp(-(d - 1.4) * (d - 1.4) * 0.75);
-  return (hilite - shade) * 0.011;
+  float shade = exp(-d * d * 0.95);
+  float hilite = exp(-(d - 1.3) * (d - 1.3) * 0.95);
+  return (hilite - shade) * 0.010;
 }
 
 float ringEnergy(vec2 px, vec3 r, float maxRad, float caustic) {
   if (r.z < 0.0 || r.z > 1.0) return 0.0;
-  float prog = 1.0 - pow(1.0 - r.z, 2.35);
+  float prog = 1.0 - pow(1.0 - r.z, 2.3);
   float rad = prog * maxRad;
-  float d = length(px - r.xy) + (caustic - 0.5) * 26.0;
+  float d = length(px - r.xy) + (caustic - 0.5) * 24.0;
 
-  // Primary crest + secondary harmonic ripple + wide comet wake
-  float front = exp(-pow((d - rad) / 22.0, 2.0));
-  float secondWave = exp(-pow((d - (rad - 66.0)) / 18.0, 2.0)) * 0.54 * step(70.0, rad);
-  float tailSpan = max(54.0, rad * 0.38);
-  float tail = smoothstep(rad - tailSpan, rad, d) * step(d, rad) * 0.36;
+  float front = exp(-pow((d - rad) / 20.0, 2.0));
+  float secondWave = exp(-pow((d - (rad - 64.0)) / 16.0, 2.0)) * 0.45 * step(68.0, rad);
+  float tailSpan = max(48.0, rad * 0.34);
+  float tail = smoothstep(rad - tailSpan, rad, d) * step(d, rad) * 0.28;
 
-  float fade = (1.0 - smoothstep(0.58, 1.0, r.z)) * smoothstep(0.0, 0.03, r.z);
+  float fade = (1.0 - smoothstep(0.55, 1.0, r.z)) * smoothstep(0.0, 0.035, r.z);
   return (front + secondWave + tail) * fade;
 }
 
@@ -103,53 +102,52 @@ void main() {
   vec2 wakeVel = wk.xy * 2.0 - 1.0;
   float wakeAmt = wk.z;
 
-  // Refract paper fiber & razor-thin fold lines along cursor wake
-  vec2 sp = px + wakeVel * 32.0;
+  // Refract paper grain & fine creases along the pointer wake
+  vec2 sp = px + wakeVel * 28.0;
 
   float grain = (hash12(floor(sp * 0.5)) - 0.5) * 0.022;
   float fineGrain = (hash12(sp * 0.87) - 0.5) * 0.012;
 
   float crease =
-    foldLine(sp.y + sin(sp.x * 0.0035) * 2.5, uRes.y * 0.36) +
-    foldLine(sp.y + cos(sp.x * 0.0031) * 2.5, uRes.y * 0.72) +
-    foldLine(sp.x + sin(sp.y * 0.0033) * 2.0, uRes.x * 0.50);
+    foldLine(sp.y + sin(sp.x * 0.0035) * 2.0, uRes.y * 0.36) +
+    foldLine(sp.y + cos(sp.x * 0.0031) * 2.0, uRes.y * 0.72) +
+    foldLine(sp.x + sin(sp.y * 0.0033) * 1.8, uRes.x * 0.50);
 
   vec3 darkBase = vec3(0.118, 0.118, 0.122);
   vec3 lightBase = vec3(0.953, 0.941, 0.906);
   vec3 base = mix(lightBase, darkBase, uDark) + grain + fineGrain + crease;
 
   float caustic =
-    vnoise2(sp * 0.014) * 0.65 + vnoise2(sp * 0.042 + 11.7) * 0.35;
+    vnoise2(sp * 0.015) * 0.65 + vnoise2(sp * 0.044 + 11.7) * 0.35;
 
-  float maxRad = length(uRes) * 0.88;
+  float maxRad = length(uRes) * 0.86;
   float wave = 0.0;
   for (int i = 0; i < 6; i++) {
     wave += ringEnergy(px, uRings[i], maxRad, caustic);
   }
 
-  // Combine click water shockwave + speckled cursor wake cloud
-  float wakeCloud = wakeAmt * (0.45 + 0.75 * caustic);
-  float plume = clamp(wave * (0.72 + 0.52 * caustic) + wakeCloud * 0.72, 0.0, 1.35);
+  float wakeCloud = wakeAmt * (0.38 + 0.72 * caustic);
+  float plume = clamp(wave * (0.64 + 0.48 * caustic) + wakeCloud * 0.62, 0.0, 1.25);
 
   if (plume > 0.008) {
-    float pitch = 6.2;
+    float pitch = 4.6;
     mat2 rot45 = mat2(0.70710678, -0.70710678, 0.70710678, 0.70710678);
     vec2 rpx = rot45 * sp;
     vec2 cell = floor(rpx / pitch);
     vec2 local = fract(rpx / pitch) - 0.5;
     float cellRand = hash12(cell);
 
-    // Thresholded organic speckle so outer wake breaks into discrete dots like Carter's canvas
-    float threshold = 0.10 + cellRand * 0.36;
-    float strength = smoothstep(threshold * 0.45, threshold + 0.42, plume);
+    // Thresholded micro-stipple breaking outer wake cleanly into print dots
+    float threshold = 0.09 + cellRand * 0.46;
+    float strength = smoothstep(threshold * 0.45, threshold + 0.44, plume);
 
     if (strength > 0.01) {
-      float dotRad = mix(0.14, 0.44, strength);
+      float dotRad = mix(0.10, 0.36, strength);
       float dist = length(local);
-      float dotMask = 1.0 - smoothstep(dotRad - 0.09, dotRad + 0.07, dist);
+      float dotMask = 1.0 - smoothstep(dotRad - 0.08, dotRad + 0.06, dist);
 
-      vec3 dotInk = mix(vec3(0.14, 0.14, 0.15), vec3(0.84, 0.83, 0.80), uDark);
-      float peakAlpha = mix(0.58, 0.78, uDark);
+      vec3 dotInk = mix(vec3(0.13, 0.13, 0.14), vec3(0.86, 0.85, 0.82), uDark);
+      float peakAlpha = mix(0.38, 0.48, uDark);
       base = mix(base, dotInk, dotMask * peakAlpha * strength);
     }
   }
@@ -158,7 +156,7 @@ void main() {
 }
 `;
 
-const RING_LIFE = 2100;
+const RING_LIFE = 2000;
 
 export function PaperRippleCanvas() {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -169,8 +167,9 @@ export function PaperRippleCanvas() {
 
     let disposed = false;
     let cleanupFn: (() => void) | undefined;
+    let startTimer: ReturnType<typeof setTimeout> | null = null;
 
-    (async () => {
+    const mountShader = async () => {
       try {
         const {
           Renderer,
@@ -262,7 +261,8 @@ export function PaperRippleCanvas() {
 
         let targetDark = isDarkNow();
         let currentDark = targetDark;
-        let lastActivity = performance.now();
+        let lastFrameTime = performance.now();
+        let lastActivity = lastFrameTime;
         let awake = false;
 
         let ptr = { x: -1, y: -1, ready: false };
@@ -288,7 +288,12 @@ export function PaperRippleCanvas() {
 
         const tick = () => {
           const now = performance.now();
-          currentDark += (targetDark - currentDark) * 0.18;
+          const dt = Math.min(0.1, Math.max(0.004, (now - lastFrameTime) / 1000));
+          lastFrameTime = now;
+
+          // Time-based easing so dark <-> light transitions finish smoothly regardless of FPS
+          const lerpAlpha = 1 - Math.exp(-dt * 14);
+          currentDark += (targetDark - currentDark) * lerpAlpha;
           if (Math.abs(targetDark - currentDark) < 0.002) {
             currentDark = targetDark;
           }
@@ -323,7 +328,7 @@ export function PaperRippleCanvas() {
           if (
             activeRings === 0 &&
             themeSettled &&
-            now - lastActivity > 2500 &&
+            now - lastActivity > 2400 &&
             awake
           ) {
             awake = false;
@@ -334,6 +339,7 @@ export function PaperRippleCanvas() {
         const wakeLoop = () => {
           lastActivity = performance.now();
           if (!awake && !disposed) {
+            lastFrameTime = lastActivity;
             awake = true;
             gsap.ticker.add(tick);
           }
@@ -404,12 +410,37 @@ export function PaperRippleCanvas() {
           host.innerHTML = "";
         };
       } catch {
-        // Static CSS paper surface remains visible if WebGL is unavailable
+        // Static CSS surface remains active if WebGL is unavailable
       }
-    })();
+    };
+
+    let removeVeilListener: (() => void) | null = null;
+
+    const waitVeilAndBoot = () => {
+      if (disposed) return;
+      if (document.documentElement.classList.contains("is-veil-done")) {
+        mountShader();
+        return;
+      }
+      const onDone = () => {
+        removeVeilListener?.();
+        removeVeilListener = null;
+        if (startTimer) clearTimeout(startTimer);
+        mountShader();
+      };
+      window.addEventListener("rh:veil-done", onDone, { once: true });
+      removeVeilListener = () =>
+        window.removeEventListener("rh:veil-done", onDone);
+      // Fallback ensures background shader mounts even if an embedded view bypasses boot
+      startTimer = setTimeout(onDone, 2800);
+    };
+
+    waitVeilAndBoot();
 
     return () => {
       disposed = true;
+      removeVeilListener?.();
+      if (startTimer) clearTimeout(startTimer);
       cleanupFn?.();
     };
   }, []);

@@ -74,10 +74,6 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: bootFlags }} />
       </head>
       <body>
-        <div id="cursor" aria-hidden="true">
-          <span data-cursor-label />
-        </div>
-
         <AppShell>{children}</AppShell>
 
         <script

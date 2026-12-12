@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { BrandIcon } from "@/components/BrandIcon";
+import { InkSignature } from "@/components/record/InkSignature";
 import { getDictionary, prefixPath, SITE_META } from "@/data/site";
 import type { BrandKey, Lang } from "@/data/types";
 
@@ -61,7 +62,11 @@ export function AboutView({ lang }: { lang: Lang }) {
   return (
     <article className="about-office">
       <section className="office-desk">
-        <div className="postcard" data-reveal="up">
+        <div
+          className="postcard"
+          data-reveal="up"
+          data-cursor={lang === "id" ? "KARTU" : "STAMP"}
+        >
           <div className="postcard__stamp">
             <div className="postcard__stamp-inner">
               <Image
@@ -198,6 +203,12 @@ export function AboutView({ lang }: { lang: Lang }) {
           {A.paragraphs.map((p, idx) => (
             <p key={idx}>{p}</p>
           ))}
+          <div className="about-signoff">
+            <p className="dossier-signoff__word">
+              {lang === "id" ? "Tertanda," : "Sincerely,"}
+            </p>
+            <InkSignature lang={lang} />
+          </div>
         </div>
 
         <div className="about-story__meta">
@@ -232,7 +243,7 @@ export function AboutView({ lang }: { lang: Lang }) {
           </Link>
         </div>
 
-        <div className="pitch-pillars">
+        <div className="pitch-pillars" data-stack-field>
           {FULL_STACK_GROUPS.map((grp) => (
             <div key={grp.titleEn} className="pitch-pillar">
               <h3>{lang === "id" ? grp.titleId : grp.titleEn}</h3>

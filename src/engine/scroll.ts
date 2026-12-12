@@ -1,9 +1,10 @@
 import Lenis from "lenis";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { prefersReducedMotion } from "./env";
+import { isTouch, prefersReducedMotion } from "./env";
 
 gsap.registerPlugin(ScrollTrigger);
+ScrollTrigger.config({ ignoreMobileResize: true });
 
 let lenis: Lenis | null = null;
 const listeners = new Set<(s: ScrollState) => void>();
@@ -11,9 +12,15 @@ const listeners = new Set<(s: ScrollState) => void>();
 export type ScrollState = { y: number; velocity: number; progress: number };
 const state: ScrollState = { y: 0, velocity: 0, progress: 0 };
 
+let nativeBound = false;
+
 export function initScroll() {
-  if (lenis || prefersReducedMotion()) {
-    if (!lenis) addEventListener("scroll", nativeTick, { passive: true });
+  // Touch devices use pure OS inertial scroll so JS smoothing never fights finger momentum
+  if (lenis || prefersReducedMotion() || isTouch()) {
+    if (!lenis && !nativeBound) {
+      nativeBound = true;
+      addEventListener("scroll", nativeTick, { passive: true });
+    }
     return;
   }
   lenis = new Lenis({

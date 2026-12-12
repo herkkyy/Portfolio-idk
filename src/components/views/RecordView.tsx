@@ -1,23 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { BrandIcon } from "@/components/BrandIcon";
+import { OrgBooksStage } from "@/components/record/OrgBooksStage";
+import {
+  getDossierUiLabels,
+  getExperienceDossierBooks,
+} from "@/data/dossiers";
 import { getDictionary, prefixPath } from "@/data/site";
 import type { Lang } from "@/data/types";
+
+const ParticlePortrait = dynamic(
+  () =>
+    import("@/components/record/ParticlePortrait").then(
+      (m) => m.ParticlePortrait
+    ),
+  { ssr: false }
+);
 
 export function RecordView({ lang }: { lang: Lang }) {
   const dict = getDictionary(lang);
   const L = dict.ledger;
-  const [tab, setTab] = useState<"work" | "org">("work");
-  const [openIds, setOpenIds] = useState<Record<string, boolean>>({
-    "oop-assistant": true,
-    motionlab: true,
-  });
-
-  const toggle = (id: string) => {
-    setOpenIds((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
+  const books = getExperienceDossierBooks(lang);
+  const uiLabels = getDossierUiLabels(lang);
 
   return (
     <article className="record-page">
@@ -27,164 +33,91 @@ export function RecordView({ lang }: { lang: Lang }) {
       </Link>
 
       <header className="subpage-head">
-        <h1 className="subpage-title">{L.heading}</h1>
+        <h1 className="subpage-title" data-split="lines" data-intro>
+          {L.heading}
+        </h1>
         <p className="subpage-sub">{L.meta}</p>
       </header>
 
-      <div
-        className="record-tabs"
-        role="tablist"
-        aria-label={L.heading}
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "work"}
-          className={`record-tab ${tab === "work" ? "is-active" : ""}`}
-          onClick={() => setTab("work")}
-        >
-          {L.tabWork} (0{L.workItems.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "org"}
-          className={`record-tab ${tab === "org" ? "is-active" : ""}`}
-          onClick={() => setTab("org")}
-        >
-          {L.tabOrg} (0{L.orgGroups.length})
-        </button>
-      </div>
+      <ParticlePortrait lang={lang} labels={uiLabels} />
 
-      {tab === "work" ? (
-        <div className="record-list">
-          {L.workItems.map((item) => {
-            const open = !!openIds[item.id];
-            return (
-              <section key={item.id} className="record-card">
-                <button
-                  type="button"
-                  className="record-card__head"
-                  aria-expanded={open}
-                  onClick={() => toggle(item.id)}
-                >
-                  <div className="record-card__main">
-                    <div className="record-card__line">
-                      <h2 className="record-card__title">{item.role}</h2>
-                      <span className="work-tag">{item.scopeBadge}</span>
-                    </div>
-                    <p className="record-card__org">
-                      {item.org} · <span>{item.period}</span>
-                    </p>
-                    <p className="record-card__hook">{item.hook}</p>
+      <OrgBooksStage books={books} lang={lang} labels={uiLabels} />
+
+      <details className="record-flat-archive">
+        <summary className="record-flat-archive__summary">
+          <span>{uiLabels.quickLedgerSummary}</span>
+          <span className="work-tag">0{books.length}</span>
+        </summary>
+
+        <div className="record-list record-flat-archive__body">
+          {books.map((book) => (
+            <section key={book.id} className="record-card">
+              <div className="record-card__head record-card__head--static">
+                <div className="record-card__main">
+                  <div className="record-card__line">
+                    <span className="work-tag">{book.num}</span>
+                    <h2 className="record-card__title">{book.org}</h2>
+                    <span className="work-tag">{book.scopeBadge}</span>
                   </div>
-                  <span className="record-card__action">
-                    {open ? L.collapseLabel : L.expandLabel}
-                  </span>
-                </button>
+                  <p className="record-card__org">
+                    {book.role} · <span>{book.period}</span>
+                  </p>
+                  <p className="record-card__hook">{book.tldr}</p>
+                </div>
+              </div>
 
-                {open ? (
-                  <div className="record-card__body">
-                    <ul className="record-bullets">
-                      {item.bullets.map((b, i) => (
-                        <li key={i}>{b}</li>
-                      ))}
-                    </ul>
+              <div className="record-card__body">
+                {book.guardrailNote ? (
+                  <div className="case-callout">{book.guardrailNote}</div>
+                ) : null}
 
-                    {item.guardrailNote ? (
-                      <div className="case-callout">{item.guardrailNote}</div>
-                    ) : null}
-
-                    <div className="work-row__stack">
-                      {item.skills.map((sk) => (
-                        <span key={sk} className="stack-pill">
-                          <BrandIcon brand={sk} size={14} />
-                          <span>{sk}</span>
-                        </span>
-                      ))}
+                <div className="org-subrecords">
+                  {book.chapters.map((ch) => (
+                    <div key={ch.id} className="org-subrecord">
+                      <div className="org-subrecord__top">
+                        <strong>
+                          {ch.num} · {ch.title}
+                        </strong>
+                        <div className="org-subrecord__chips">
+                          {ch.statusLabel ? (
+                            <span
+                              className={`status-chip status-chip--${
+                                ch.status || "executed"
+                              }`}
+                            >
+                              {ch.statusLabel}
+                            </span>
+                          ) : null}
+                          <span className="org-subrecord__period">
+                            {ch.period}
+                          </span>
+                        </div>
+                      </div>
+                      <p>{ch.body}</p>
+                      {ch.routeHref && ch.routeLabel ? (
+                        <Link href={ch.routeHref} className="org-subrecord__link">
+                          {ch.routeLabel}
+                        </Link>
+                      ) : null}
                     </div>
+                  ))}
+                </div>
+
+                {book.skills.length > 0 ? (
+                  <div className="work-row__stack">
+                    {book.skills.map((sk) => (
+                      <span key={sk} className="stack-pill">
+                        <BrandIcon brand={sk} size={14} />
+                        <span>{sk}</span>
+                      </span>
+                    ))}
                   </div>
                 ) : null}
-              </section>
-            );
-          })}
+              </div>
+            </section>
+          ))}
         </div>
-      ) : (
-        <div className="record-list">
-          {L.orgGroups.map((grp) => {
-            const open = !!openIds[grp.id];
-            return (
-              <section key={grp.id} className="record-card">
-                <button
-                  type="button"
-                  className="record-card__head"
-                  aria-expanded={open}
-                  onClick={() => toggle(grp.id)}
-                >
-                  <div className="record-card__main">
-                    <div className="record-card__line">
-                      <h2 className="record-card__title">{grp.org}</h2>
-                      <span className="work-tag">{grp.periodSummary}</span>
-                    </div>
-                    <p className="record-card__org">{grp.headlineRole}</p>
-                    <p className="record-card__hook">{grp.hook}</p>
-                  </div>
-                  <span className="record-card__action">
-                    {open ? L.collapseLabel : L.expandLabel}
-                  </span>
-                </button>
-
-                {open ? (
-                  <div className="record-card__body">
-                    {grp.separationNote ? (
-                      <div className="case-callout">{grp.separationNote}</div>
-                    ) : null}
-
-                    <div className="org-subrecords">
-                      {grp.records.map((rec) => {
-                        const targetHref =
-                          rec.anchorHref === "#motionlab"
-                            ? prefixPath(lang, "/motionlab")
-                            : rec.anchorHref
-                            ? prefixPath(lang, rec.anchorHref)
-                            : undefined;
-
-                        return (
-                          <div key={`${rec.title}-${rec.period}`} className="org-subrecord">
-                            <div className="org-subrecord__top">
-                              <strong>{rec.title}</strong>
-                              <div className="org-subrecord__chips">
-                                {rec.statusLabel ? (
-                                  <span
-                                    className={`status-chip status-chip--${
-                                      rec.status || "executed"
-                                    }`}
-                                  >
-                                    {rec.statusLabel}
-                                  </span>
-                                ) : null}
-                                <span className="org-subrecord__period">
-                                  {rec.period}
-                                </span>
-                              </div>
-                            </div>
-                            <p>{rec.detail}</p>
-                            {targetHref && rec.anchorLabel ? (
-                              <Link href={targetHref} className="org-subrecord__link">
-                                {rec.anchorLabel}
-                              </Link>
-                            ) : null}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : null}
-              </section>
-            );
-          })}
-        </div>
-      )}
+      </details>
     </article>
   );
 }

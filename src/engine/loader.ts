@@ -84,7 +84,7 @@ export async function runLoader(): Promise<void> {
       for (let i = 1; i < BOOT_STEPS.length; i++) {
         const curVal = String(BOOT_STEPS[i - 1]);
         const nextVal = String(BOOT_STEPS[i]);
-        const at = (i - 1) * 0.132;
+        const at = (i - 1) * 0.118;
 
         odoTl
           .add(() => {
@@ -96,12 +96,12 @@ export async function runLoader(): Promise<void> {
           }, at)
           .to(
             curSlot,
-            { yPercent: -105, opacity: 0, duration: 0.115, ease: "expo.inOut" },
+            { yPercent: -105, opacity: 0, duration: 0.105, ease: "expo.inOut" },
             at
           )
           .to(
             nextSlot,
-            { yPercent: 0, opacity: 1, duration: 0.115, ease: "expo.out" },
+            { yPercent: 0, opacity: 1, duration: 0.105, ease: "expo.out" },
             at
           );
       }
@@ -111,8 +111,8 @@ export async function runLoader(): Promise<void> {
           gsap.set(curSlot, { yPercent: 0, opacity: 1 });
           gsap.set(nextSlot, { yPercent: 105, opacity: 0 });
         }
-      }, (BOOT_STEPS.length - 1) * 0.132);
-      odoTl.to({}, { duration: 0.07 });
+      }, (BOOT_STEPS.length - 1) * 0.118);
+      odoTl.to({}, { duration: 0.06 });
     }),
   ]);
 
@@ -138,7 +138,7 @@ export async function runLoader(): Promise<void> {
       veilState,
       {
         uBot: 1.08,
-        duration: 0.94,
+        duration: 0.88,
         ease: "power2.inOut",
         onUpdate: () => {
           syncVeilDom();

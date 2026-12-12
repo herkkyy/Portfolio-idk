@@ -536,7 +536,8 @@ const EN: SiteDictionary = {
     roleLine: "Public Relations Staff · Mobile Innovation Laboratory (Nov 2026 to present)",
     scopeSummary:
       "Verified scope: Public Relations, Social Media Management, Content Production, Promotional Campaigns, and Media Partnerships.",
-    posterRuleNote: "Autoplay stage · hover to spotlight, click for full-audio screening room",
+    posterRuleNote:
+      "Highlight a card to run its preview · click or tap for full-audio screening room",
     toolsHeading: "Production workflow & accurate tool roles",
     tools: [
       {
@@ -1412,7 +1413,8 @@ const ID: SiteDictionary = {
     roleLine: "Public Relations Staff · Mobile Innovation Laboratory (Nov 2026 s.d. sekarang)",
     scopeSummary:
       "Cakupan terverifikasi: Public Relations, Social Media Management, Content Production, Promotional Campaigns, dan Media Partnerships.",
-    posterRuleNote: "Panggung autoplay · arahkan kursor untuk sorotan, klik untuk ruang putar ber-audio",
+    posterRuleNote:
+      "Sorot kartu untuk memutar pratinjau · klik atau ketuk untuk ruang putar ber-audio",
     toolsHeading: "Alur produksi & klasifikasi akurat perangkat kerja",
     tools: [
       {

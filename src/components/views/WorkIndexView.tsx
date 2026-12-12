@@ -279,6 +279,7 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
                     <Link
                       href={entry.href}
                       className="wheel-card__frame"
+                      data-cursor={lang === "id" ? "BUKA" : "OPEN"}
                       aria-label={`${entry.title}: ${entry.cta}`}
                     >
                       {entry.video ? (
@@ -308,6 +309,7 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
                     <button
                       type="button"
                       className="wheel-card__frame wheel-card__peek"
+                      data-cursor={lang === "id" ? "PUTAR" : "SPIN"}
                       aria-label={`${entry.title} (${entry.index})`}
                       onClick={() => stepBy(slotOffset)}
                     >
@@ -407,6 +409,7 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
                 key={item.href}
                 href={item.href}
                 className="work-gallery-card"
+                data-cursor={lang === "id" ? "BUKA" : "OPEN"}
               >
                 <div className="work-gallery-card__media">
                   {item.video ? (
@@ -458,7 +461,12 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
 
           <div className="work-clean-list">
             {items.map((item) => (
-              <Link key={item.href} href={item.href} className="work-clean-row">
+              <Link
+                key={item.href}
+                href={item.href}
+                className="work-clean-row"
+                data-cursor={lang === "id" ? "BUKA" : "OPEN"}
+              >
                 <span className="work-clean-row__idx">{item.index}</span>
                 <div className="work-clean-row__main">
                   <h2 className="work-clean-row__title">{item.title}</h2>

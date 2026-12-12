@@ -57,7 +57,7 @@ export function CaseStudyView({ slug, lang }: { slug: string; lang: Lang }) {
         </div>
       </div>
 
-      <div className="work-row__stack case-stack-row">
+      <div className="work-row__stack case-stack-row" data-stack-field>
         {project.stack.map((s) => (
           <span key={s.name} className="stack-pill">
             {s.key ? <BrandIcon brand={s.key} size={14} /> : null}
@@ -179,7 +179,11 @@ export function CaseStudyView({ slug, lang }: { slug: string; lang: Lang }) {
         <span className="work-row__period">
           {L.nextCase} · {nextIndex} / 04
         </span>
-        <Link href={nextHref} className="case-next__link">
+        <Link
+          href={nextHref}
+          className="case-next__link"
+          data-cursor={lang === "id" ? "BUKA" : "OPEN"}
+        >
           {nextTitle}
         </Link>
       </div>

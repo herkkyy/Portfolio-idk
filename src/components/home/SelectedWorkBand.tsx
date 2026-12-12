@@ -5,10 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { ViewportVideo } from "@/components/ViewportVideo";
 import { isTouch, prefersReducedMotion } from "@/engine/env";
 import { usePage } from "@/engine/next";
-import { onScroll } from "@/engine/scroll";
 import { prefixPath } from "@/data/site";
 import type { SiteDictionary } from "@/data/types";
 
@@ -16,8 +14,13 @@ gsap.registerPlugin(ScrollTrigger);
 
 export function SelectedWorkBand({ dict }: { dict: SiteDictionary }) {
   const brushRef = useRef<SVGPathElement>(null);
+  const ribbonRef = useRef<SVGPathElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
+  const videoRefs = useRef<Record<number, HTMLVideoElement | null>>({});
+  const hoveredIdxRef = useRef<number | null>(null);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [readyVideos, setReadyVideos] = useState<Record<number, boolean>>({});
+  const [poolArmed, setPoolArmed] = useState(false);
 
   const items = useMemo(
     () => [
@@ -47,89 +50,218 @@ export function SelectedWorkBand({ dict }: { dict: SiteDictionary }) {
     [dict.lang, dict.pitch, dict.projects]
   );
 
-  // Brush-stroke SVG draw behind heading (sbwebdesign.ch wt())
-  const setupBrush = useCallback(() => {
-    const brush = brushRef.current;
-    if (!brush || prefersReducedMotion()) return;
-    const len = brush.getTotalLength();
-    gsap.set(brush, { strokeDasharray: len, strokeDashoffset: len });
-    const tween = gsap.to(brush, {
-      strokeDashoffset: 0,
-      duration: 1.35,
-      ease: "power2.inOut",
-      scrollTrigger: {
-        trigger: brush,
-        start: "top 86%",
-        once: true,
-      },
-    });
-    return () => {
-      tween.scrollTrigger?.kill();
-      tween.kill();
+  // Pre-warm preview videos right after boot veil finishes so row hover has zero decode delay
+  useEffect(() => {
+    if (isTouch() || prefersReducedMotion()) return;
+    let cancelled = false;
+
+    const warmAll = () => {
+      if (cancelled) return;
+      setPoolArmed(true);
     };
+
+    if (document.documentElement.classList.contains("is-veil-done")) {
+      warmAll();
+    } else {
+      window.addEventListener("rh:veil-done", warmAll, { once: true });
+      const fallback = setTimeout(warmAll, 2600);
+      return () => {
+        cancelled = true;
+        clearTimeout(fallback);
+        window.removeEventListener("rh:veil-done", warmAll);
+      };
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [items]);
+
+  // Play the hovered row's pre-mounted video immediately and pause others
+  useEffect(() => {
+    items.forEach((_, idx) => {
+      const v = videoRefs.current[idx];
+      if (!v) return;
+      if (hoveredIdx === idx) {
+        v.play().catch(() => {});
+      } else if (!v.paused) {
+        v.pause();
+      }
+    });
+  }, [hoveredIdx, items, poolArmed]);
+
+  const setupBrush = useCallback(() => {
+    const cleanups: (() => void)[] = [];
+    const brush = brushRef.current;
+    if (brush && !prefersReducedMotion()) {
+      const len = brush.getTotalLength();
+      gsap.set(brush, { strokeDasharray: len, strokeDashoffset: len });
+      const tween = gsap.to(brush, {
+        strokeDashoffset: 0,
+        duration: 1.25,
+        ease: "power2.inOut",
+        scrollTrigger: {
+          trigger: brush,
+          start: "top 86%",
+          once: true,
+        },
+      });
+      cleanups.push(() => {
+        tween.scrollTrigger?.kill();
+        tween.kill();
+      });
+    }
+
+    const rib = ribbonRef.current;
+    if (rib && !prefersReducedMotion()) {
+      const rLen = rib.getTotalLength();
+      gsap.set(rib, { strokeDasharray: rLen, strokeDashoffset: rLen });
+      const rTw = gsap.fromTo(
+        rib,
+        { strokeDashoffset: rLen },
+        {
+          strokeDashoffset: -rLen,
+          ease: "none",
+          scrollTrigger: {
+            trigger: rib.closest("section") || rib,
+            start: "top 78%",
+            end: "bottom 12%",
+            scrub: 0.75,
+            invalidateOnRefresh: true,
+          },
+        }
+      );
+      cleanups.push(() => {
+        rTw.scrollTrigger?.kill();
+        rTw.kill();
+      });
+    }
+
+    return () => cleanups.forEach((fn) => fn());
   }, []);
 
   usePage(setupBrush);
 
-  // Velocity-tilted floating preview window (sbwebdesign.ch _t())
+  // Global pointer + scroll hit-test (sbwebdesign.ch _t()) so preview snaps & shows without mouse wiggle
   useEffect(() => {
     const el = previewRef.current;
     if (!el || isTouch() || prefersReducedMotion()) return;
 
-    const xTo = gsap.quickTo(el, "left", { duration: 0.42, ease: "power3.out" });
-    const yTo = gsap.quickTo(el, "top", { duration: 0.42, ease: "power3.out" });
+    const BASE_ROT = -4;
+    gsap.set(el, {
+      xPercent: -50,
+      yPercent: -50,
+      rotation: BASE_ROT,
+      scale: 0.72,
+      autoAlpha: 0,
+    });
+
+    const xTo = gsap.quickTo(el, "x", { duration: 0.38, ease: "power3.out" });
+    const yTo = gsap.quickTo(el, "y", { duration: 0.38, ease: "power3.out" });
     const rotTo = gsap.quickTo(el, "rotation", {
-      duration: 0.5,
+      duration: 0.52,
       ease: "power3.out",
     });
 
+    let ptrX = -1;
+    let ptrY = -1;
     let prevX = -1;
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const onMove = (e: PointerEvent) => {
-      const lx = e.clientX;
-      const ly = e.clientY;
-      const clampedX = Math.min(Math.max(lx, 210), window.innerWidth - 210);
-      const aboveY = ly < 280 ? ly + 150 : ly - 145;
-      xTo(clampedX);
-      yTo(aboveY);
-
-      if (prevX >= 0) {
-        const dx = lx - prevX;
-        const tilt = Math.max(-7.5, Math.min(7.5, dx * 0.28));
-        rotTo(tilt);
-        if (settleTimer) clearTimeout(settleTimer);
-        settleTimer = setTimeout(() => rotTo(0), 110);
-      }
-      prevX = lx;
-
-      const row = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(
-        "[data-work-idx]"
+    const computeCoords = (cx: number, cy: number) => {
+      const clampedX = Math.min(Math.max(cx + 150, 210), window.innerWidth - 210);
+      const clampedY = Math.min(
+        Math.max(cy - 18, 130),
+        window.innerHeight - 130
       );
-      if (row) {
-        const idx = Number(row.dataset.workIdx);
-        setHoveredIdx((prev) => (prev === idx ? prev : idx));
-      } else {
-        setHoveredIdx((prev) => (prev === null ? prev : null));
+      return { x: clampedX, y: clampedY };
+    };
+
+    const setActiveRow = (nextIdx: number | null, cx: number, cy: number) => {
+      const wasNull = hoveredIdxRef.current === null;
+      if (nextIdx !== hoveredIdxRef.current) {
+        hoveredIdxRef.current = nextIdx;
+        setHoveredIdx(nextIdx);
+
+        if (nextIdx !== null) {
+          if (wasNull && cx >= 0) {
+            const { x, y } = computeCoords(cx, cy);
+            gsap.set(el, { x, y });
+          }
+          gsap.to(el, {
+            scale: 1,
+            autoAlpha: 1,
+            duration: 0.32,
+            ease: "expo.out",
+            overwrite: "auto",
+          });
+        } else {
+          gsap.to(el, {
+            scale: 0.72,
+            autoAlpha: 0,
+            duration: 0.22,
+            ease: "power2.in",
+            overwrite: "auto",
+          });
+        }
       }
     };
 
-    const offScroll = onScroll(() => {
-      setHoveredIdx(null);
-    });
+    const syncAtPointer = () => {
+      if (ptrX < 0 || ptrY < 0) return;
+      const { x, y } = computeCoords(ptrX, ptrY);
+      if (hoveredIdxRef.current !== null) {
+        xTo(x);
+        yTo(y);
+      } else {
+        gsap.set(el, { x, y });
+      }
+      const hit = document.elementFromPoint(ptrX, ptrY);
+      const row = hit?.closest?.<HTMLElement>("[data-work-idx]");
+      setActiveRow(row ? Number(row.dataset.workIdx) : null, ptrX, ptrY);
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType === "touch") return;
+      ptrX = e.clientX;
+      ptrY = e.clientY;
+      syncAtPointer();
+
+      if (prevX >= 0 && hoveredIdxRef.current !== null) {
+        const dx = ptrX - prevX;
+        const tilt = BASE_ROT + Math.max(-9, Math.min(9, dx * 0.36));
+        rotTo(tilt);
+        if (settleTimer) clearTimeout(settleTimer);
+        settleTimer = setTimeout(() => rotTo(BASE_ROT), 120);
+      }
+      prevX = ptrX;
+    };
+
+    const onScrollNative = () => {
+      if (ptrX >= 0) syncAtPointer();
+    };
+
+    const onDocLeave = () => {
+      ptrX = -1;
+      ptrY = -1;
+      setActiveRow(null, -1, -1);
+    };
 
     window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("scroll", onScrollNative, { passive: true });
+    document.documentElement.addEventListener("pointerleave", onDocLeave);
     return () => {
       if (settleTimer) clearTimeout(settleTimer);
       window.removeEventListener("pointermove", onMove);
-      offScroll();
+      window.removeEventListener("scroll", onScrollNative);
+      document.documentElement.removeEventListener("pointerleave", onDocLeave);
     };
   }, []);
 
   const activeItem = hoveredIdx !== null ? items[hoveredIdx] : null;
 
   return (
-    <section id="work" className="band work-band">
+    <section id="work" className="band work-band" data-ghost-scope="work-home">
       <div className="band-head work-band__head">
         <div className="work-title-wrap">
           <svg
@@ -142,7 +274,7 @@ export function SelectedWorkBand({ dict }: { dict: SiteDictionary }) {
             <path
               ref={brushRef}
               d="M 8 34 C 86 16, 214 14, 332 28 C 246 39, 118 41, 24 38"
-              stroke="rgba(37, 65, 255, 0.26)"
+              stroke="rgba(37, 65, 255, 0.28)"
               strokeWidth="15"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -155,14 +287,58 @@ export function SelectedWorkBand({ dict }: { dict: SiteDictionary }) {
         <p className="band-meta">{dict.workMeta}</p>
       </div>
 
-      <div className="work-clean-list" onPointerLeave={() => setHoveredIdx(null)}>
+      <div
+        className="work-clean-list"
+        onPointerLeave={(e) => {
+          if (e.pointerType !== "touch") {
+            hoveredIdxRef.current = null;
+            setHoveredIdx(null);
+            if (previewRef.current) {
+              gsap.to(previewRef.current, {
+                scale: 0.72,
+                autoAlpha: 0,
+                duration: 0.22,
+                ease: "power2.in",
+                overwrite: "auto",
+              });
+            }
+          }
+        }}
+      >
         {items.map((item, idx) => (
           <Link
             key={item.href}
             href={item.href}
-            className="work-clean-row"
+            className={`work-clean-row ${hoveredIdx === idx ? "is-active" : ""}`}
             data-reveal="up"
             data-work-idx={idx}
+            data-cursor={dict.lang === "id" ? "BUKA" : "OPEN"}
+            onPointerEnter={(e) => {
+              if (e.pointerType === "touch") return;
+              const el = previewRef.current;
+              if (el) {
+                const clampedX = Math.min(
+                  Math.max(e.clientX + 150, 210),
+                  window.innerWidth - 210
+                );
+                const clampedY = Math.min(
+                  Math.max(e.clientY - 18, 130),
+                  window.innerHeight - 130
+                );
+                if (hoveredIdxRef.current === null) {
+                  gsap.set(el, { x: clampedX, y: clampedY });
+                }
+                gsap.to(el, {
+                  scale: 1,
+                  autoAlpha: 1,
+                  duration: 0.32,
+                  ease: "expo.out",
+                  overwrite: "auto",
+                });
+              }
+              hoveredIdxRef.current = idx;
+              setHoveredIdx(idx);
+            }}
           >
             <span className="work-clean-row__idx">{item.index}</span>
 
@@ -215,39 +391,78 @@ export function SelectedWorkBand({ dict }: { dict: SiteDictionary }) {
         </Link>
       </div>
 
-      <div
-        ref={previewRef}
-        className={`work-preview ${activeItem ? "is-visible" : ""}`}
+      <svg
+        className="sb-ribbon sb-ribbon--work"
+        viewBox="0 0 1440 210"
+        preserveAspectRatio="none"
+        fill="none"
         aria-hidden="true"
       >
-        {activeItem ? (
-          <>
-            <div className="work-preview__media">
-              {activeItem.video ? (
-                <ViewportVideo
-                  key={activeItem.video}
-                  video={activeItem.video}
-                  poster={activeItem.poster}
-                  alt={activeItem.title}
-                  width={760}
-                  height={428}
-                  sizes="380px"
-                  priority
-                />
-              ) : (
+        <path
+          ref={ribbonRef}
+          d="M -100 158 C 210 56, 470 206, 760 112 C 1030 24, 1240 168, 1540 52"
+        />
+      </svg>
+
+      <div
+        ref={previewRef}
+        className={`work-preview ${hoveredIdx !== null ? "is-visible" : ""}`}
+        aria-hidden="true"
+      >
+        <div className="work-preview__media">
+          {items.map((it, idx) => {
+            const isCur = hoveredIdx === idx;
+            const vidReady = !!readyVideos[idx];
+            return (
+              <div
+                key={it.href}
+                className={`work-preview__layer ${
+                  isCur ? "is-current" : ""
+                }`}
+              >
                 <Image
-                  src={activeItem.poster}
-                  alt={activeItem.title}
+                  src={it.poster}
+                  alt=""
                   width={760}
                   height={428}
-                  sizes="380px"
+                  sizes="360px"
+                  loading="eager"
                   className="work-preview__img"
                 />
-              )}
-            </div>
-            <span className="work-preview__cap">{activeItem.caption}</span>
-          </>
-        ) : null}
+                {poolArmed && it.video ? (
+                  <video
+                    ref={(node) => {
+                      videoRefs.current[idx] = node;
+                    }}
+                    src={it.video}
+                    muted
+                    loop
+                    playsInline
+                    preload="metadata"
+                    width={760}
+                    height={428}
+                    onLoadedData={() =>
+                      setReadyVideos((prev) =>
+                        prev[idx] ? prev : { ...prev, [idx]: true }
+                      )
+                    }
+                    onPlaying={() =>
+                      setReadyVideos((prev) =>
+                        prev[idx] ? prev : { ...prev, [idx]: true }
+                      )
+                    }
+                    className={`work-preview__vid ${
+                      vidReady ? "is-ready" : ""
+                    }`}
+                  />
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+        <span className="work-preview__cap">
+          {activeItem ? activeItem.caption : "\u00A0"}
+        </span>
       </div>
     </section>
   );

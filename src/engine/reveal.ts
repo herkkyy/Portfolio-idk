@@ -1,7 +1,7 @@
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { SplitText } from "gsap/SplitText";
-import { ease, prefersReducedMotion } from "./env";
+import { ease, isTouch, prefersReducedMotion } from "./env";
 
 gsap.registerPlugin(ScrollTrigger, SplitText);
 
@@ -16,10 +16,11 @@ function splitTween(el: HTMLElement, isIntro: boolean) {
     done: false,
     requested: false,
   };
+  // Disable autoSplit on touch devices so mobile URL bar height changes never re-split mid-scroll
   SplitText.create(el, {
     type: type === "lines" ? "lines" : `lines,${type}`,
     mask: "lines",
-    autoSplit: true,
+    autoSplit: !isTouch(),
     linesClass: "split-line",
     onSplit(self) {
       gsap.set(el, { visibility: "visible" });

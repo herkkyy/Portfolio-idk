@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { getDictionary, prefixPath, SITE_META } from "@/data/site";
@@ -8,6 +9,11 @@ import { scrollToTarget } from "@/engine";
 import { FluidWordmark } from "./FluidWordmark";
 import { useUi } from "@/context/UiContext";
 import type { Lang } from "@/data/types";
+
+const CodeHandsCanvas = dynamic(
+  () => import("./CodeHandsCanvas").then((m) => m.CodeHandsCanvas),
+  { ssr: false }
+);
 
 export function StickyFooter() {
   const pathname = usePathname() || "/";
@@ -37,6 +43,7 @@ export function StickyFooter() {
               type="button"
               onClick={handleCopy}
               className="sticky-foot__email"
+              data-cursor={lang === "id" ? "SALIN" : "COPY"}
             >
               <span>{SITE_META.email}</span>
               <span className="sticky-foot__copy-chip">
@@ -55,6 +62,8 @@ export function StickyFooter() {
             <span>{dict.footer.backTop}</span>
           </button>
         </div>
+
+        <CodeHandsCanvas />
 
         <div className="sticky-foot__cols">
           <div className="sticky-foot__col">

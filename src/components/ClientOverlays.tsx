@@ -7,6 +7,7 @@ import { Header } from "./Header";
 import { StickyFooter } from "./StickyFooter";
 import { PaperVeil } from "./PaperVeil";
 import { PaperRippleCanvas } from "./PaperRippleCanvas";
+import { CustomCursor } from "./CustomCursor";
 import { Motion } from "./Motion";
 import type { ReactNode } from "react";
 
@@ -28,6 +29,7 @@ function ShellBody({ children }: { children: ReactNode }) {
     <>
       <Header />
       <PaperVeil />
+      <CustomCursor />
       <div className={`page-sheet ${isWheelRoute ? "page-sheet--wheel" : ""}`}>
         {/* Confine sticky paper shader to page-sheet bounds so it never bleeds over the sticky footer */}
         <div className="paper-clip-box" aria-hidden="true">

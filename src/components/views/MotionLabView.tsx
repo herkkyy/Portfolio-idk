@@ -1,9 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { BrandIcon } from "@/components/BrandIcon";
 import { ViewportVideo } from "@/components/ViewportVideo";
 import { useUi } from "@/context/UiContext";
+import { isTouch } from "@/engine/env";
 import { getDictionary, prefixPath } from "@/data/site";
 import type { Lang } from "@/data/types";
 
@@ -11,9 +13,10 @@ export function MotionLabView({ lang }: { lang: Lang }) {
   const dict = getDictionary(lang);
   const M = dict.motionlab;
   const { openReel } = useUi();
+  const [activeId, setActiveId] = useState<string | null>(null);
 
   return (
-    <section className="stage-major">
+    <section className="stage-major" data-ghost-scope="motionlab">
       <div className="major-inner">
         <div className="major-top">
           <Link href={prefixPath(lang, "/")} className="major-back">
@@ -29,70 +32,109 @@ export function MotionLabView({ lang }: { lang: Lang }) {
           <p className="major-guardrail">{M.posterRuleNote}</p>
         </header>
 
-        <div className="major-rows">
-          {M.reels.map((reel, idx) => (
-            <article key={reel.id} className="major-row">
-              <button
-                type="button"
-                className="major-row__trigger"
-                onClick={() => openReel(M.reels, idx)}
-                aria-label={`${M.playLabel}: ${reel.title}`}
+        <div
+          className={`major-rows ${activeId ? "has-active" : ""}`}
+          onPointerLeave={() => {
+            if (!isTouch()) setActiveId(null);
+          }}
+        >
+          {M.reels.map((reel, idx) => {
+            const isLit = activeId === reel.id;
+            return (
+              <article
+                key={reel.id}
+                className={`major-row ${isLit ? "is-highlighted" : ""}`}
+                data-cursor={lang === "id" ? "PUTAR" : "SCREEN"}
+                onPointerEnter={(e) => {
+                  if (e.pointerType !== "touch") setActiveId(reel.id);
+                }}
+                onPointerLeave={(e) => {
+                  if (e.pointerType !== "touch") {
+                    setActiveId((cur) => (cur === reel.id ? null : cur));
+                  }
+                }}
               >
-                <div className="major-row__info">
-                  <span className="major-row__num">#{idx + 1}</span>
-
-                  <div className="major-row__copy">
-                    <span className="major-row__campaign">{reel.campaign}</span>
-                    <h2 className="major-row__title">{reel.title}</h2>
-                    <p className="major-row__hook">{reel.hook}</p>
-                  </div>
-
-                  <div className="major-row__meta">
-                    <span className="major-pill">{reel.aspect}</span>
-                    <span className="major-pill">{reel.duration}</span>
-                    <span
-                      className={`major-pill ${
-                        reel.audio ? "major-pill--audio" : ""
-                      }`}
-                    >
-                      {reel.audio ? M.audioTag : M.silentTag}
-                    </span>
-                    <span className="major-row__cta">{M.playLabel}</span>
-                  </div>
-                </div>
-
-                <div
-                  className={`major-row__screen ${
-                    reel.aspect === "9:16" ? "is-portrait" : "is-wide"
-                  }`}
+                <button
+                  type="button"
+                  className="major-row__trigger"
+                  onFocus={() => setActiveId(reel.id)}
+                  onBlur={() =>
+                    setActiveId((cur) => (cur === reel.id ? null : cur))
+                  }
+                  onClick={() => {
+                    // On touch screens, first tap highlights & plays the preview; second tap opens screening modal
+                    if (isTouch() && activeId !== reel.id) {
+                      setActiveId(reel.id);
+                      return;
+                    }
+                    openReel(M.reels, idx);
+                  }}
+                  aria-label={`${M.playLabel}: ${reel.title}`}
                 >
-                  <ViewportVideo
-                    video={reel.video}
-                    poster={reel.poster}
-                    alt={reel.title}
-                    width={reel.aspect === "9:16" ? 720 : 1280}
-                    height={reel.aspect === "9:16" ? 1280 : 720}
-                    sizes="(max-width: 900px) 92vw, 48vw"
-                    priority={idx === 0}
-                    className="major-row__video"
-                  />
-                </div>
-              </button>
+                  <div className="major-row__info">
+                    <span className="major-row__num">#{idx + 1}</span>
 
-              {reel.reelUrl ? (
-                <div className="major-row__ext">
-                  <a
-                    href={reel.reelUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="major-ig-link"
+                    <div className="major-row__copy">
+                      <span className="major-row__campaign">{reel.campaign}</span>
+                      <h2 className="major-row__title">{reel.title}</h2>
+                      <p className="major-row__hook">{reel.hook}</p>
+                    </div>
+
+                    <div className="major-row__meta">
+                      <span className="major-pill">{reel.aspect}</span>
+                      <span className="major-pill">{reel.duration}</span>
+                      <span
+                        className={`major-pill ${
+                          reel.audio ? "major-pill--audio" : ""
+                        }`}
+                      >
+                        {reel.audio ? M.audioTag : M.silentTag}
+                      </span>
+                      <span className="major-row__cta">{M.playLabel}</span>
+                    </div>
+                  </div>
+
+                  <div
+                    className={`major-row__screen ${
+                      reel.aspect === "9:16" ? "is-portrait" : "is-wide"
+                    }`}
                   >
-                    {M.igLinkLabel}
-                  </a>
+                    <ViewportVideo
+                      video={reel.video}
+                      poster={reel.poster}
+                      alt={reel.title}
+                      width={reel.aspect === "9:16" ? 720 : 1280}
+                      height={reel.aspect === "9:16" ? 1280 : 720}
+                      sizes="(max-width: 900px) 92vw, 48vw"
+                      priority={idx === 0}
+                      paused={!isLit}
+                      className="major-row__video"
+                    />
+                  </div>
+                </button>
+
+                <div className="major-row__ext">
+                  <button
+                    type="button"
+                    className="major-ig-link major-open-direct"
+                    onClick={() => openReel(M.reels, idx)}
+                  >
+                    {M.playLabel}
+                  </button>
+                  {reel.reelUrl ? (
+                    <a
+                      href={reel.reelUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="major-ig-link"
+                    >
+                      {M.igLinkLabel}
+                    </a>
+                  ) : null}
                 </div>
-              ) : null}
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
 
         <section className="major-tools">

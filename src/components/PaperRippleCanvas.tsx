@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { gsap } from "gsap";
-import { prefersReducedMotion } from "@/engine/env";
+import { isTouch, prefersReducedMotion } from "@/engine/env";
 
 const VERT = /* glsl */ `
 attribute vec2 uv;
@@ -182,8 +182,9 @@ export function PaperRippleCanvas() {
         } = await import("ogl");
         if (disposed || !host.isConnected) return;
 
+        const touchMode = isTouch();
         const renderer = new Renderer({
-          dpr: Math.min(window.devicePixelRatio || 1, 1.85),
+          dpr: Math.min(window.devicePixelRatio || 1, touchMode ? 1.15 : 1.85),
           alpha: false,
           antialias: false,
           depth: false,
@@ -397,8 +398,33 @@ export function PaperRippleCanvas() {
           attributeFilter: ["data-theme"],
         });
 
-        window.addEventListener("pointermove", onMove, { passive: true });
-        window.addEventListener("pointerdown", onDown, { passive: true });
+        let tapDownX = 0;
+        let tapDownY = 0;
+        let tapDownAt = 0;
+
+        const onTouchStart = (e: PointerEvent) => {
+          tapDownX = e.clientX;
+          tapDownY = e.clientY;
+          tapDownAt = performance.now();
+        };
+
+        const onTouchEnd = (e: PointerEvent) => {
+          if (
+            performance.now() - tapDownAt < 280 &&
+            Math.hypot(e.clientX - tapDownX, e.clientY - tapDownY) < 10
+          ) {
+            onDown(e);
+          }
+        };
+
+        if (!touchMode) {
+          window.addEventListener("pointermove", onMove, { passive: true });
+          window.addEventListener("pointerdown", onDown, { passive: true });
+        } else {
+          // On touch screens, avoid waking the 2-pass FBO during drag-scrolling; ripple only on stationary taps
+          window.addEventListener("pointerdown", onTouchStart, { passive: true });
+          window.addEventListener("pointerup", onTouchEnd, { passive: true });
+        }
         window.addEventListener("resize", onResize, { passive: true });
 
         cleanupFn = () => {
@@ -406,6 +432,8 @@ export function PaperRippleCanvas() {
           mo.disconnect();
           window.removeEventListener("pointermove", onMove);
           window.removeEventListener("pointerdown", onDown);
+          window.removeEventListener("pointerdown", onTouchStart);
+          window.removeEventListener("pointerup", onTouchEnd);
           window.removeEventListener("resize", onResize);
           host.innerHTML = "";
         };

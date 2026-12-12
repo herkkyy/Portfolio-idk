@@ -98,25 +98,51 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
     [dict.decide.fields.off]
   );
 
+  const progProxyRef = useRef({ v: 0.08 });
+
   const setup = useCallback(() => {
     const track = trackRef.current;
     if (!track) return;
 
-    if (prefersReducedMotion() || isMobile()) {
+    if (prefersReducedMotion()) {
       applyProgress(1);
       stRef.current = null;
       return;
     }
 
+    // On mobile & tablet (<=1060px), animate cleanly on viewport entry and allow smooth pill taps without heavy pin
+    if (isMobile() || window.innerWidth <= 1060) {
+      stRef.current = null;
+      progProxyRef.current.v = 0.08;
+      applyProgress(0.08);
+      const tw = gsap.to(progProxyRef.current, {
+        v: 1,
+        duration: 1.55,
+        ease: "power2.inOut",
+        onUpdate: () => applyProgress(progProxyRef.current.v),
+        scrollTrigger: {
+          trigger: track,
+          start: "top 78%",
+          once: true,
+        },
+      });
+      return () => {
+        tw.scrollTrigger?.kill();
+        tw.kill();
+      };
+    }
+
     applyProgress(0.05);
-    // Native CSS sticky handles pinning on the compositor while ScrollTrigger scrubs progress
     const st = ScrollTrigger.create({
       trigger: track,
       start: "top top",
       end: "bottom bottom",
       scrub: 0.25,
       invalidateOnRefresh: true,
-      onUpdate: (self) => applyProgress(self.progress),
+      onUpdate: (self) => {
+        progProxyRef.current.v = self.progress;
+        applyProgress(self.progress);
+      },
     });
     stRef.current = st;
 
@@ -134,8 +160,16 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
     if (st) {
       const y = st.start + (st.end - st.start) * targetProg;
       scrollToTarget(y);
-    } else {
+    } else if (prefersReducedMotion()) {
       applyProgress(targetProg);
+    } else {
+      gsap.to(progProxyRef.current, {
+        v: targetProg,
+        duration: 0.52,
+        ease: "expo.out",
+        overwrite: true,
+        onUpdate: () => applyProgress(progProxyRef.current.v),
+      });
     }
   };
 

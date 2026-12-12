@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { gsap } from "gsap";
 import { scrollToTarget } from "@/engine";
+import { isTouch } from "@/engine/env";
 import { getDictionary, prefixPath, SITE_META } from "@/data/site";
 import { useUi } from "@/context/UiContext";
 import { LogoOdometer } from "./LogoOdometer";
@@ -183,6 +184,11 @@ export function Header() {
       }
     };
     updateClock();
+    if (isTouch()) {
+      // Avoid 60fps ticker callbacks on mobile; refresh the Bandung clock once per second
+      const id = window.setInterval(updateClock, 1000);
+      return () => window.clearInterval(id);
+    }
 
     let frames = 0;
     let lastSec = performance.now();

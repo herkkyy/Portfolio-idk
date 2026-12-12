@@ -51,7 +51,10 @@ export function PitchCaseView({ lang }: { lang: Lang }) {
 
       <div className="pitch-stage-grid">
         <div className="pitch-viewer">
-          <div className="pitch-viewer__frame">
+          <div
+            className="pitch-viewer__frame"
+            data-cursor={lang === "id" ? "PERBESAR" : "ZOOM"}
+          >
             <Image
               key={current.src}
               src={current.src}

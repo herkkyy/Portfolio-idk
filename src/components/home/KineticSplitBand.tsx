@@ -1,10 +1,13 @@
 "use client";
 
 import { useCallback, useRef } from "react";
+import Image from "next/image";
+import Link from "next/link";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { isMobile, prefersReducedMotion } from "@/engine/env";
 import { usePage } from "@/engine/next";
+import { prefixPath, SITE_META } from "@/data/site";
 import type { SiteDictionary } from "@/data/types";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -33,12 +36,11 @@ export function KineticSplitBand({ dict }: { dict: SiteDictionary }) {
     const cleanups: (() => void)[] = [];
 
     if (!isMobile()) {
-      // Smooth viewport-entry scrub without a dead 100vh pre-pin gap
       const tl = gsap.timeline({
         scrollTrigger: {
           trigger: sec,
-          start: "top 88%",
-          end: "center 48%",
+          start: "top 86%",
+          end: "top 22%",
           scrub: 0.45,
           invalidateOnRefresh: true,
         },
@@ -82,18 +84,24 @@ export function KineticSplitBand({ dict }: { dict: SiteDictionary }) {
     }
 
     if (ribbon) {
+      // Full-width serpentine 46px S&B ribbon flowing in from right and winding out left
       const len = ribbon.getTotalLength();
       gsap.set(ribbon, { strokeDasharray: len, strokeDashoffset: len });
-      const ribTween = gsap.to(ribbon, {
-        strokeDashoffset: 0,
-        ease: "none",
-        scrollTrigger: {
-          trigger: ribbon,
-          start: "top 88%",
-          end: "bottom 35%",
-          scrub: 0.65,
-        },
-      });
+      const ribTween = gsap.fromTo(
+        ribbon,
+        { strokeDashoffset: len },
+        {
+          strokeDashoffset: -len * 0.25,
+          ease: "none",
+          scrollTrigger: {
+            trigger: sec,
+            start: "top 82%",
+            end: "bottom 12%",
+            scrub: 0.75,
+            invalidateOnRefresh: true,
+          },
+        }
+      );
       cleanups.push(() => {
         ribTween.scrollTrigger?.kill();
         ribTween.kill();
@@ -107,6 +115,19 @@ export function KineticSplitBand({ dict }: { dict: SiteDictionary }) {
 
   return (
     <section ref={secRef} className="split-section">
+      <svg
+        className="sb-ribbon sb-ribbon--team"
+        viewBox="0 0 1440 940"
+        preserveAspectRatio="none"
+        fill="none"
+        aria-hidden="true"
+      >
+        <path
+          ref={ribbonRef}
+          d="M 1540 165 C 1210 70, 1030 410, 760 520 C 510 620, 410 310, 210 470 C 45 600, 120 790, -100 815"
+        />
+      </svg>
+
       <div className="split-stage">
         <div
           className="split-words"
@@ -123,25 +144,69 @@ export function KineticSplitBand({ dict }: { dict: SiteDictionary }) {
           </span>
         </div>
 
-        <div ref={copyRef} className="split-copy">
-          <h2 className="split-heading">{dict.split.heading}</h2>
-          <p className="split-lede">{dict.split.lede}</p>
-        </div>
+        <div className="team-duo">
+          <div ref={copyRef} className="team-duo__intro">
+            <h2 className="split-heading">{dict.split.heading}</h2>
+            <p className="split-lede">{dict.split.lede}</p>
+          </div>
 
-        <svg
-          className="split-ribbon"
-          viewBox="0 0 680 120"
-          fill="none"
-          aria-hidden="true"
-        >
-          <path
-            ref={ribbonRef}
-            d="M 24 14 C 195 14, 240 98, 352 68 C 446 42, 490 16, 656 106"
-            stroke="#2541ff"
-            strokeWidth="2.6"
-            strokeLinecap="round"
-          />
-        </svg>
+          <div className="team-duo__cards" data-reveal="up">
+            <Link
+              href={prefixPath(dict.lang, "/record")}
+              className="team-portrait-card"
+              data-cursor={dict.lang === "id" ? "REKAM" : "RECORD"}
+            >
+              <div className="team-portrait-card__media">
+                <Image
+                  src={SITE_META.portrait}
+                  alt={SITE_META.name}
+                  width={720}
+                  height={900}
+                  sizes="(max-width: 760px) 92vw, 44vw"
+                  className="team-portrait-card__img"
+                />
+              </div>
+              <div className="team-portrait-card__meta">
+                <strong>{SITE_META.name}</strong>
+                <span>{dict.aboutHome.lead}</span>
+              </div>
+            </Link>
+
+            <div className="team-facts-card">
+              <div className="team-facts-card__top">
+                <span className="team-facts-card__kicker">
+                  {dict.principlesHeading}
+                </span>
+                <p className="team-facts-card__body">{dict.aboutHome.body}</p>
+              </div>
+
+              <div className="team-facts-grid">
+                {dict.aboutHome.facts.map((f) => (
+                  <div key={f.label} className="team-fact-cell">
+                    <strong>{f.value}</strong>
+                    <span>{f.label}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="team-facts-links">
+                {dict.principles.map((pr) => (
+                  <Link
+                    key={pr.num}
+                    href={prefixPath(dict.lang, pr.href)}
+                    className="team-principle-row"
+                  >
+                    <span className="team-principle-row__num">{pr.num}</span>
+                    <span className="team-principle-row__title">{pr.title}</span>
+                    <span className="team-principle-row__cta">
+                      {pr.proofLabel}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );

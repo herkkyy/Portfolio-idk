@@ -4,23 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { prefersReducedMotion } from "@/engine/env";
 
-const blobCache = new Map<string, Promise<string>>();
-
-export function getCachedVideoSrc(src: string): Promise<string> {
-  let pending = blobCache.get(src);
-  if (!pending) {
-    pending = fetch(src)
-      .then((res) => {
-        if (!res.ok) throw new Error("video fetch failed");
-        return res.blob();
-      })
-      .then((blob) => URL.createObjectURL(blob))
-      .catch(() => src);
-    blobCache.set(src, pending);
-  }
-  return pending;
-}
-
 export function ViewportVideo({
   video,
   poster,
@@ -30,6 +13,7 @@ export function ViewportVideo({
   sizes = "(max-width: 900px) 92vw, 48vw",
   priority = false,
   paused = false,
+  resetOnPause = false,
   className = "",
 }: {
   video: string;
@@ -40,19 +24,18 @@ export function ViewportVideo({
   sizes?: string;
   priority?: boolean;
   paused?: boolean;
+  resetOnPause?: boolean;
   className?: string;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [blobSrc, setBlobSrc] = useState<string | null>(null);
+  const [armed, setArmed] = useState(false);
   const [readySrc, setReadySrc] = useState<string | null>(null);
   const [inView, setInView] = useState(priority);
-  const ready = readySrc === video;
+  const isPlaying = readySrc === video && !paused && inView;
 
   useEffect(() => {
-    let cancelled = false;
     if (prefersReducedMotion()) return;
-
     const el = wrapRef.current;
     if (!el) return;
 
@@ -60,32 +43,51 @@ export function ViewportVideo({
       ([entry]) => {
         setInView(entry.isIntersecting);
       },
-      { rootMargin: "220px" }
+      { rootMargin: "240px" }
     );
     io.observe(el);
 
-    getCachedVideoSrc(video).then((resolved) => {
-      if (!cancelled) setBlobSrc(resolved);
-    });
+    if (document.documentElement.classList.contains("is-veil-done")) {
+      const id = requestAnimationFrame(() => setArmed(true));
+      return () => {
+        cancelAnimationFrame(id);
+        io.disconnect();
+      };
+    }
+
+    const onVeilDone = () => setArmed(true);
+    window.addEventListener("rh:veil-done", onVeilDone, { once: true });
+    const fallback = setTimeout(onVeilDone, 2400);
 
     return () => {
-      cancelled = true;
+      clearTimeout(fallback);
+      window.removeEventListener("rh:veil-done", onVeilDone);
       io.disconnect();
     };
-  }, [video]);
+  }, []);
 
   useEffect(() => {
     const v = videoRef.current;
-    if (!v || !blobSrc || prefersReducedMotion()) return;
+    if (!v || !armed || prefersReducedMotion()) return;
     if (inView && !paused) {
       v.play().catch(() => {});
     } else {
       v.pause();
+      if (resetOnPause) {
+        try {
+          v.currentTime = 0;
+        } catch {
+          // Ignore seek before metadata ready
+        }
+      }
     }
-  }, [blobSrc, inView, paused]);
+  }, [armed, inView, paused, resetOnPause]);
 
   return (
-    <div ref={wrapRef} className={`vp-video ${ready ? "is-playing" : ""} ${className}`}>
+    <div
+      ref={wrapRef}
+      className={`vp-video ${isPlaying ? "is-playing" : ""} ${className}`}
+    >
       <Image
         src={poster}
         alt={alt}
@@ -97,14 +99,14 @@ export function ViewportVideo({
         className="vp-video__poster"
         data-critical={priority ? "" : undefined}
       />
-      {blobSrc ? (
+      {armed && (inView || !paused) ? (
         <video
           ref={videoRef}
-          src={blobSrc}
+          src={video}
           muted
           loop
           playsInline
-          preload="auto"
+          preload={paused ? "metadata" : "auto"}
           width={width}
           height={height}
           aria-hidden="true"

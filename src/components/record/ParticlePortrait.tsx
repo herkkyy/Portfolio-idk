@@ -623,7 +623,7 @@ export function ParticlePortrait({
           ref={stageRef}
           className="particle-portrait"
           data-portrait-stage
-          data-cursor={lang === "id" ? "WARNA" : "COLOR"}
+          data-lang={lang}
         >
           <Image
             src="/media/about/rizky-herly.jpg"

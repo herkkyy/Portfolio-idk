@@ -128,5 +128,5 @@ export function initMagnetic(root: ParentNode = document): () => void {
 }
 
 export function initCursor() {
-  // Handled globally across all routes by <CustomCursor /> in ClientOverlays
+  // Native OS pointer preserved; autonomous studio cursors run via <AssistantCursors />
 }

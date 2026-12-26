@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { AboutView } from "@/components/views/AboutView";
 import { getDictionary } from "@/data/site";
 
 const d = getDictionary("id");
@@ -22,5 +21,5 @@ export const metadata: Metadata = {
 };
 
 export default function IdAboutPage() {
-  return <AboutView lang="id" />;
+  return null;
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { ArrowRollIcon } from "@/components/views/DossierPostView";
 import { useUi } from "@/context/UiContext";
 import { getDictionary, prefixPath } from "@/data/site";
 import type { Lang } from "@/data/types";
@@ -33,7 +34,7 @@ export function PitchCaseView({ lang }: { lang: Lang }) {
   return (
     <article className="pitch-page">
       <div className="pitch-page__top">
-        <Link href={prefixPath(lang, "/work")} className="case-back">
+        <Link href={prefixPath(lang, "/work")} className="case-back u-link">
           <span aria-hidden="true">←</span>
           <span>{dict.caseLabels.backToWork} (04 / 04)</span>
         </Link>
@@ -51,10 +52,7 @@ export function PitchCaseView({ lang }: { lang: Lang }) {
 
       <div className="pitch-stage-grid">
         <div className="pitch-viewer">
-          <div
-            className="pitch-viewer__frame"
-            data-cursor={lang === "id" ? "PERBESAR" : "ZOOM"}
-          >
+          <div className="pitch-viewer__frame">
             <Image
               key={current.src}
               src={current.src}
@@ -183,9 +181,10 @@ export function PitchCaseView({ lang }: { lang: Lang }) {
         </span>
         <Link
           href={prefixPath(lang, "/work/obatin")}
-          className="case-next__link"
+          className="case-next__link u-link"
         >
-          ObatIn
+          <span>ObatIn</span>
+          <ArrowRollIcon />
         </Link>
       </div>
     </article>

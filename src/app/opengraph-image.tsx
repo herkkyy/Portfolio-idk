@@ -49,7 +49,7 @@ export default function OpenGraphImage() {
             style={{
               fontSize: 30,
               fontWeight: 600,
-              color: "#2541ff",
+              color: "#3a1fff",
               maxWidth: 920,
             }}
           >

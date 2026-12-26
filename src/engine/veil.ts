@@ -1,4 +1,4 @@
-export const BOOT_STEPS = [0, 5, 9, 17, 27, 39, 52, 64, 78, 89, 100] as const;
+import { VEIL_TIMINGS } from "./veilTiming";
 
 export interface VeilState {
   uTop: number;
@@ -76,4 +76,24 @@ export function setVeilMode(mode: "boot" | "nav") {
     typeof document !== "undefined" ? document.getElementById("veil") : null;
   if (!el) return;
   el.dataset.veilMode = mode;
+}
+
+// Components can mount before boot or between the reveal and end of a lift.
+export function onVeilReveal(callback: () => void) {
+  let timer: number | undefined;
+  const cancel = () => {
+    window.clearTimeout(timer);
+    window.removeEventListener("rh:veil-reveal", run);
+  };
+  const run = () => {
+    cancel();
+    callback();
+  };
+  if (!veilState.active || veilState.uBot >= VEIL_TIMINGS.revealThreshold) {
+    timer = window.setTimeout(run, 0);
+  } else {
+    window.addEventListener("rh:veil-reveal", run, { once: true });
+    timer = window.setTimeout(run, 6000);
+  }
+  return cancel;
 }

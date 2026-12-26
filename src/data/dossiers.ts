@@ -1,6 +1,18 @@
 import { getDictionary, prefixPath, SITE_META } from "./site";
 import type { BrandKey, Lang } from "./types";
 
+export const DOSSIER_SLUGS = [
+  "motionlab",
+  "eisd-practicum",
+  "eisd-hrd",
+  "daspro-sql",
+  "cci",
+  "sre",
+  "produktifkuy",
+] as const;
+
+export type DossierSlug = (typeof DOSSIER_SLUGS)[number];
+
 export type BookTone =
   | "cobalt"
   | "charcoal"
@@ -40,7 +52,12 @@ export interface DossierLinkItem {
 }
 
 export interface ExperienceDossierBook {
-  id: string;
+  id: DossierSlug;
+  slug: DossierSlug;
+  href: string;
+  emblemSrc: string;
+  tabAccent: string;
+  excerptLines: [string, string, string];
   num: string;
   index: number;
   category: "work" | "org";
@@ -55,9 +72,8 @@ export interface ExperienceDossierBook {
   guardrailNote?: string;
   skills: BrandKey[];
   chapters: DossierChapter[];
-  documentationMedia: DossierMediaItem[];
+  projectMedia: DossierMediaItem[];
   links: DossierLinkItem[];
-  archiveFolderHint: string;
 }
 
 export interface DossierUiLabels {
@@ -91,12 +107,12 @@ export interface DossierUiLabels {
 export function getDossierUiLabels(lang: Lang): DossierUiLabels {
   if (lang === "id") {
     return {
-      portraitEyebrow: "REKAM JEJAK :: POTRET PARTIKEL KODE",
+      portraitEyebrow: "PROFIL :: POTRET PARTIKEL KODE INTERAKTIF",
       portraitTitle: "Rizky Ananda Herly",
       portraitHintDesktop:
         "Gerakkan kursor untuk memiringkan & melukis warna asli · klik potret untuk gelombang warna penuh",
       portraitHintMobile:
-        "Ketuk potret untuk memicu gelombang warna asli · gulir ke bawah menuju rak 7 buku 3D",
+        "Ketuk potret untuk memicu gelombang warna asli · gulir ke bawah untuk profil, CV & perangkat kerja",
       portraitWaveBtn: "Gelombang warna",
       portraitResetBtn: "Mode partikel kode",
       shelfEyebrow: "ARSIP FISIK 3D :: 07 VOLUME TERPISAH",
@@ -113,7 +129,7 @@ export function getDossierUiLabels(lang: Lang): DossierUiLabels {
       tocHeading: "DAFTAR ISI",
       tldrLabel: "RINGKASAN EKSEKUTIF",
       guardrailHeading: "BATAS RUANG LINGKUP & KEJUJURAN DATA",
-      artifactsHeading: "DOKUMENTASI & ARTEFAK TERVERIFIKASI",
+      artifactsHeading: "Bukti proyek",
       linksHeading: "TAUTAN & BUKTI PUBLIK",
       closeReader: "Tutup buku (ESC)",
       signoffWord: "Tertanda,",
@@ -123,12 +139,12 @@ export function getDossierUiLabels(lang: Lang): DossierUiLabels {
   }
 
   return {
-    portraitEyebrow: "RECORD :: INTERACTIVE CODE PARTICLE PORTRAIT",
+    portraitEyebrow: "ABOUT :: INTERACTIVE CODE PARTICLE PORTRAIT",
     portraitTitle: "Rizky Ananda Herly",
     portraitHintDesktop:
       "Move cursor to tilt & brush real portrait color · click anywhere on face for radial color wave",
     portraitHintMobile:
-      "Tap portrait to trigger full-color wave · scroll down to browse all 7 3D dossier books",
+      "Tap portrait to trigger full-color wave · scroll down for verified profile, CV & stack",
     portraitWaveBtn: "Trigger color wave",
     portraitResetBtn: "Code glyph mode",
     shelfEyebrow: "3D ARCHIVAL SHELF :: 07 SEPARATE VOLUMES",
@@ -145,7 +161,7 @@ export function getDossierUiLabels(lang: Lang): DossierUiLabels {
     tocHeading: "TABLE OF CONTENTS",
     tldrLabel: "TL;DR",
     guardrailHeading: "SCOPE BOUNDARY & ATTRIBUTION GUARDRAIL",
-    artifactsHeading: "VERIFIED DOCUMENTATION & ARTIFACTS",
+    artifactsHeading: "Project evidence",
     linksHeading: "PUBLIC PROOF & LINKS",
     closeReader: "Close book (ESC)",
     signoffWord: "Sincerely,",
@@ -174,9 +190,26 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
     return prefixPath(lang, href);
   };
 
+  const makeMeta = (
+    slug: DossierSlug,
+    tabAccent: string,
+    lines: [string, string, string]
+  ) => ({
+    id: slug,
+    slug,
+    href: prefixPath(lang, `/record/${slug}`),
+    emblemSrc: `/media/dossiers/emblems/${slug.startsWith("eisd-") ? "eisd" : slug}.webp`,
+    tabAccent,
+    excerptLines: lines,
+  });
+
   const books: ExperienceDossierBook[] = [
     {
-      id: "motionlab",
+      ...makeMeta("motionlab", "#4f6bff", [
+        motionOrg.hook,
+        motionOrg.records[1].detail,
+        motionOrg.records[4].detail,
+      ]),
       num: "N°01",
       index: 0,
       category: "org",
@@ -201,7 +234,7 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
         routeHref: normalizeRoute(rec.anchorHref),
         routeLabel: rec.anchorLabel,
       })),
-      documentationMedia: [
+      projectMedia: [
         {
           id: "ml-h7",
           title: dict.motionlab.reels[2].title,
@@ -266,10 +299,13 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
           href: prefixPath(lang, "/work/careercode"),
         },
       ],
-      archiveFolderHint: "Dokumentasi kerja/MotionLab",
     },
     {
-      id: "eisd-practicum",
+      ...makeMeta("eisd-practicum", "#94a3b8", [
+        eisdWork.hook,
+        eisdWork.bullets[0],
+        eisdWork.bullets[1],
+      ]),
       num: "N°02",
       index: 1,
       category: "work",
@@ -306,7 +342,7 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
           body: eisdWork.bullets[1],
         },
       ],
-      documentationMedia: [
+      projectMedia: [
         {
           id: "eisd-laravel-ref",
           title: isId
@@ -333,10 +369,13 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
           href: prefixPath(lang, "/work/warehouse-track"),
         },
       ],
-      archiveFolderHint: "Dokumentasi kerja/EISD-Practicum",
     },
     {
-      id: "eisd-hrd",
+      ...makeMeta("eisd-hrd", "#64748b", [
+        eisdHrd.hook,
+        eisdHrd.records[0].detail,
+        eisdHrd.records[1].detail,
+      ]),
       num: "N°03",
       index: 2,
       category: "org",
@@ -359,7 +398,7 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
         statusLabel: rec.statusLabel,
         body: rec.detail,
       })),
-      documentationMedia: [],
+      projectMedia: [],
       links: [
         {
           label: "LinkedIn · Rizky Ananda Herly",
@@ -368,10 +407,13 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
           external: true,
         },
       ],
-      archiveFolderHint: "Dokumentasi kerja/EISD-HRD",
     },
     {
-      id: "daspro-sql",
+      ...makeMeta("daspro-sql", "#3b82f6", [
+        dasproWork.hook,
+        dasproWork.bullets[0],
+        dasproWork.bullets[1],
+      ]),
       num: "N°04",
       index: 3,
       category: "work",
@@ -408,7 +450,7 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
           body: dasproWork.bullets[1],
         },
       ],
-      documentationMedia: [
+      projectMedia: [
         {
           id: "daspro-erd-ref",
           title: isId
@@ -429,10 +471,13 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
           href: prefixPath(lang, "/work/warehouse-track"),
         },
       ],
-      archiveFolderHint: "Dokumentasi kerja/DASPRO",
     },
     {
-      id: "cci",
+      ...makeMeta("cci", "#ff5b2e", [
+        cciOrg.hook,
+        cciOrg.records[0].detail,
+        "Laravel 12 · MySQL · REST API · Yayasan Pelita Bahagia",
+      ]),
       num: "N°05",
       index: 4,
       category: "org",
@@ -456,7 +501,7 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
         routeHref: normalizeRoute(rec.anchorHref),
         routeLabel: rec.anchorLabel,
       })),
-      documentationMedia: [
+      projectMedia: [
         {
           id: "cci-pelita",
           title: "CMS Pelita Bahagia · Yayasan Pelita Bahagia Anak Nusantara",
@@ -481,10 +526,13 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
           external: true,
         },
       ],
-      archiveFolderHint: "Dokumentasi kerja/CCI",
     },
     {
-      id: "sre",
+      ...makeMeta("sre", "#34d399", [
+        sreOrg.hook,
+        sreOrg.records[0].detail,
+        sreOrg.records[1].detail,
+      ]),
       num: "N°06",
       index: 5,
       category: "org",
@@ -507,7 +555,7 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
         statusLabel: rec.statusLabel,
         body: rec.detail,
       })),
-      documentationMedia: [],
+      projectMedia: [],
       links: [
         {
           label: "LinkedIn · Rizky Ananda Herly",
@@ -516,10 +564,13 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
           external: true,
         },
       ],
-      archiveFolderHint: "Dokumentasi kerja/SRE",
     },
     {
-      id: "produktifkuy",
+      ...makeMeta("produktifkuy", "#8a7e68", [
+        pkWork.hook,
+        pkWork.bullets[0],
+        pkWork.bullets[1],
+      ]),
       num: "N°07",
       index: 6,
       category: "work",
@@ -568,7 +619,7 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
           body: pkWork.bullets[2],
         },
       ],
-      documentationMedia: [],
+      projectMedia: [],
       links: [
         {
           label: "Curriculum Vitae (PDF)",
@@ -577,9 +628,15 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
           external: true,
         },
       ],
-      archiveFolderHint: "Dokumentasi kerja/Produktifkuy",
     },
   ];
 
   return books;
+}
+
+export function getDossierBySlug(
+  lang: Lang,
+  slug: string
+): ExperienceDossierBook | undefined {
+  return getExperienceDossierBooks(lang).find((b) => b.slug === slug);
 }

@@ -1,15 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { gsap } from "gsap";
-import { BrandIcon } from "@/components/BrandIcon";
+import { useUi } from "@/context/UiContext";
+import { cleanup, enter, skipNextVeilEnter } from "@/engine";
+import { consumeSkipVeilEnter } from "@/engine/veilBypass";
 import { prefersReducedMotion } from "@/engine/env";
-import { OrgBookReader } from "./OrgBookReader";
-import type {
-  DossierUiLabels,
-  ExperienceDossierBook,
-} from "@/data/dossiers";
+import {
+  RELAY_TIMINGS,
+  clearDossierRelay,
+  consumeDossierRelay,
+  nextRecordInfoState,
+  startDossierRelayIn,
+} from "./dossierFlight";
+import { arrangeRack, BookVolume } from "./BookVolume";
+import { RecordEmblem } from "./RecordEmblem";
+import type { DossierUiLabels, ExperienceDossierBook } from "@/data/dossiers";
 import type { Lang } from "@/data/types";
+import styles from "./Shelf.module.css";
 
 export function OrgBooksStage({
   books,
@@ -20,400 +29,313 @@ export function OrgBooksStage({
   lang: Lang;
   labels: DossierUiLabels;
 }) {
-  const [filter, setFilter] = useState<"all" | "work" | "org">("all");
+  const router = useRouter();
+  const { cmdkOpen } = useUi();
   const [activeIdx, setActiveIdx] = useState(0);
-  const [openBook, setOpenBook] = useState<ExperienceDossierBook | null>(null);
-
-  const stageRef = useRef<HTMLDivElement>(null);
-  const bookElsRef = useRef<(HTMLButtonElement | null)[]>([]);
-  const trackStateRef = useRef({
-    pos: 0,
-    target: 0,
-    dragging: false,
-    startX: 0,
-    startY: 0,
-    startPos: 0,
-    lockedAxis: null as "x" | "y" | null,
-    movedPx: 0,
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [infoState, setInfoState] = useState({ pinned: false, hovered: false });
+  const infoOpen = infoState.pinned || infoState.hovered;
+  const [flight, setFlight] = useState<"extracting" | "refiling" | null>(null);
+  const [failed, setFailed] = useState(false);
+  const rack = useRef<HTMLDivElement>(null);
+  const locked = useRef(false);
+  const animation = useRef<gsap.core.Timeline | null>(null);
+  const navTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wheelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const track = useRef({
+    position: 0, target: 0, spread: 0, spreadTarget: 0,
+    pointer: -1, startX: 0, startY: 0, startPosition: 0, dragged: false,
   });
-
-  const visibleBooks = useMemo(() => {
-    if (filter === "all") return books;
-    return books.filter((b) => b.category === filter);
-  }, [books, filter]);
-
-  const safeIdx = Math.min(activeIdx, Math.max(0, visibleBooks.length - 1));
-  const focusedBook = visibleBooks[safeIdx] || visibleBooks[0];
-
-  const applyTransforms = useCallback((pos: number, count: number) => {
-    const stageW = stageRef.current?.clientWidth || 1100;
-    const mobile = stageW < 680;
-    const spacing = mobile
-      ? Math.min(205, stageW * 0.56)
-      : Math.min(268, stageW * 0.25);
-
-    for (let i = 0; i < count; i++) {
-      const el = bookElsRef.current[i];
-      if (!el) continue;
-      const d = i - pos;
-      const absD = Math.abs(d);
-      const sign = d < 0 ? -1 : 1;
-
-      const tx =
-        d * spacing * (absD > 1 ? 1 - Math.min(0.22, (absD - 1) * 0.08) : 1);
-      const tz = Math.max(-280, 44 - absD * (mobile ? 72 : 84));
-      const ry =
-        absD < 0.15
-          ? -13 - d * 18
-          : d < 0
-            ? Math.min(28, 16 + absD * 5)
-            : Math.max(-34, -22 - absD * 5);
-      const ty = absD * (mobile ? 6 : 9);
-      const opacity = absD > 3.35 ? 0 : Math.max(0.24, 1 - Math.max(0, absD - 1.2) * 0.34);
-      const zOrder = Math.round(40 - absD * 10) - (sign > 0 ? 1 : 0);
-
-      el.style.transform = `translate3d(calc(-50% + ${tx.toFixed(1)}px), calc(-50% + ${ty.toFixed(1)}px), ${tz.toFixed(1)}px) rotateY(${ry.toFixed(2)}deg)`;
-      el.style.opacity = opacity.toFixed(3);
-      el.style.zIndex = String(zOrder);
-      el.style.pointerEvents = absD > 3.1 ? "none" : "auto";
-      el.classList.toggle("is-center", absD < 0.36);
-    }
+  const focusedBook = books[activeIdx];
+  const draw = useCallback(() => {
+    const { position, spread } = track.current;
+    if (rack.current) arrangeRack(rack.current, position, spread);
   }, []);
 
-  const snapTo = useCallback(
-    (idx: number) => {
-      const max = Math.max(0, visibleBooks.length - 1);
-      const clamped = Math.max(0, Math.min(max, idx));
-      setActiveIdx(clamped);
-      trackStateRef.current.target = clamped;
-
-      if (prefersReducedMotion()) {
-        trackStateRef.current.pos = clamped;
-        applyTransforms(clamped, visibleBooks.length);
-      }
-    },
-    [applyTransforms, visibleBooks.length]
-  );
+  useEffect(() => {
+    router.prefetch(focusedBook.href);
+  }, [focusedBook, router]);
 
   useEffect(() => {
-    const st = trackStateRef.current;
-    st.target = safeIdx;
-    applyTransforms(st.pos, visibleBooks.length);
+    track.current.spreadTarget = hoveredIdx === activeIdx || flight ? 1 : 0;
+  }, [hoveredIdx, activeIdx, flight]);
 
-    const tick = () => {
-      if (!st.dragging) {
-        const diff = st.target - st.pos;
-        if (Math.abs(diff) > 0.0008) {
-          st.pos += diff * 0.13;
-          applyTransforms(st.pos, visibleBooks.length);
-        } else if (st.pos !== st.target) {
-          st.pos = st.target;
-          applyTransforms(st.pos, visibleBooks.length);
-        }
-      }
+  const snapTo = (index: number, focus = false) => {
+    const next = Math.max(0, Math.min(books.length - 1, index));
+    if (wheelTimer.current) clearTimeout(wheelTimer.current);
+    track.current.target = next;
+    setActiveIdx(next);
+    if (focus) (rack.current?.children[next] as HTMLElement)?.focus({ preventScroll: true });
+    if (prefersReducedMotion()) {
+      track.current.position = next;
+      draw();
+    }
+  };
+
+  useLayoutEffect(() => {
+    const el = rack.current;
+    if (!el) return;
+    const returned = consumeDossierRelay("back");
+    const slug = returned?.slug ?? history.state?.recordSelection ?? new URLSearchParams(location.search).get("focus");
+    const index = Math.max(0, books.findIndex((b) => b.slug === slug));
+    const st = track.current;
+    const selected = el.children[index] as HTMLElement;
+    const cover = selected.querySelector<HTMLElement>(".book-3d__cover")!;
+    const sheet = selected.querySelector<HTMLElement>(".book-3d__sheet")!;
+    const animate = returned && !prefersReducedMotion();
+    st.position = st.target = index;
+    st.spread = st.spreadTarget = animate ? 1 : 0;
+    st.pointer = -1;
+    locked.current = Boolean(animate);
+    draw();
+
+    const restoreFocus = () => {
+      locked.current = false;
+      setFlight(null);
+      if (!document.querySelector('[role="dialog"]:not([hidden])')) selected.focus({ preventScroll: true });
+    };
+
+    const frame = requestAnimationFrame(() => {
+      setActiveIdx(index);
+      setFlight(animate ? "refiling" : null);
+      if (!animate && slug === books[index]?.slug) restoreFocus();
+    });
+
+    if (animate) {
+      gsap.set(cover, { rotateY: -54, z: 2 });
+      gsap.set(sheet, { x: 42, y: innerHeight * 0.68, z: -1, rotation: 1.5 });
+      animation.current = gsap.timeline({
+        onComplete: () => {
+          gsap.set([cover, sheet], { clearProps: "transform" });
+          restoreFocus();
+        },
+      })
+        .to(sheet, { x: 0, y: 0, rotation: 0, duration: RELAY_TIMINGS.bookRefileDuration, ease: "expo.out" })
+        .to(cover, { rotateY: 0, duration: 0.42, ease: "power3.out" }, 0.31);
+    }
+
+    const tick = (_time: number, deltaMs: number) => {
+      if (st.position === st.target && st.spread === st.spreadTarget) return;
+      const dt = Math.min(deltaMs, 50);
+      const ease = (current: number, end: number, tau: number) =>
+        Math.abs(current - end) < 0.0008 || prefersReducedMotion()
+          ? end
+          : end + (current - end) * Math.exp(-dt / tau);
+      st.spread = ease(st.spread, st.spreadTarget, 90);
+      if (st.pointer === -1) st.position = ease(st.position, st.target, 84);
+      draw();
     };
 
     gsap.ticker.add(tick);
-    const onResize = () => applyTransforms(st.pos, visibleBooks.length);
-    window.addEventListener("resize", onResize, { passive: true });
+    const observer = new ResizeObserver(draw);
+    observer.observe(el);
 
     return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
       gsap.ticker.remove(tick);
-      window.removeEventListener("resize", onResize);
+      animation.current?.kill();
+      gsap.set([cover, sheet], { clearProps: "transform" });
+      if (wheelTimer.current) clearTimeout(wheelTimer.current);
+      if (navTimer.current) clearTimeout(navTimer.current);
     };
-  }, [applyTransforms, safeIdx, visibleBooks.length]);
+  }, [draw, books]);
 
-  const changeFilter = (next: "all" | "work" | "org") => {
-    setFilter(next);
-    setActiveIdx(0);
-    trackStateRef.current.pos = 0;
-    trackStateRef.current.target = 0;
+  const extractBook = (book: ExperienceDossierBook) => {
+    if (locked.current || cmdkOpen) return;
+    const el = rack.current?.children[book.index];
+    if (!el) return;
+    const cover = el.querySelector<HTMLElement>(".book-3d__cover")!;
+    const sheet = el.querySelector<HTMLElement>(".book-3d__sheet")!;
+    locked.current = true;
+    setFlight("extracting");
+    setFailed(false);
+    snapTo(book.index);
+    router.prefetch(book.href);
+
+    const navigate = () => {
+      history.replaceState({ ...history.state, recordSelection: book.slug }, "");
+      startDossierRelayIn(book.slug);
+      cleanup();
+      skipNextVeilEnter();
+      router.push(book.href, { scroll: false });
+      navTimer.current = setTimeout(() => {
+        if (!el.isConnected || location.pathname === book.href) return;
+        clearDossierRelay();
+        consumeSkipVeilEnter();
+        gsap.set([cover, sheet], { clearProps: "transform" });
+        locked.current = false;
+        setFlight(null);
+        setFailed(true);
+        void enter({ transition: false, scrollTop: false });
+      }, 10000);
+    };
+
+    if (prefersReducedMotion()) {
+      navigate();
+      return;
+    }
+
+    animation.current = gsap.timeline()
+      .to(cover, { rotateY: -54, z: 2, duration: 0.34, ease: "power3.out" })
+      .to(sheet, {
+        x: 42, y: innerHeight * 0.68, rotation: 1.5,
+        duration: RELAY_TIMINGS.bookDiveDuration, ease: "power2.in",
+      }, RELAY_TIMINGS.bookDiveLeadMs / 1000)
+      .call(navigate, [], RELAY_TIMINGS.bookDiveLeadMs / 1000 + RELAY_TIMINGS.bookDiveDuration * Math.cbrt(0.45));
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 && e.pointerType === "mouse") return;
-    const st = trackStateRef.current;
-    st.dragging = true;
+    if (locked.current || cmdkOpen || e.button !== 0 || !e.isPrimary) return;
+    const st = track.current;
+    st.pointer = e.pointerId;
     st.startX = e.clientX;
     st.startY = e.clientY;
-    st.startPos = st.pos;
-    st.lockedAxis = null;
-    st.movedPx = 0;
+    st.startPosition = st.position;
+    st.dragged = false;
+    if (wheelTimer.current) clearTimeout(wheelTimer.current);
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const st = trackStateRef.current;
-    if (!st.dragging) return;
+    const st = track.current;
+    if (st.pointer !== e.pointerId) return;
     const dx = e.clientX - st.startX;
     const dy = e.clientY - st.startY;
-    st.movedPx = Math.hypot(dx, dy);
-
-    if (!st.lockedAxis && st.movedPx > 7) {
-      st.lockedAxis = Math.abs(dx) >= Math.abs(dy) ? "x" : "y";
+    if (!st.dragged && Math.hypot(dx, dy) > 7) {
+      st.dragged = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setHoveredIdx(null);
     }
-    if (st.lockedAxis !== "x") return;
-
-    const stageW = stageRef.current?.clientWidth || 960;
-    const dragUnit = stageW < 680 ? 175 : 235;
-    const max = Math.max(0, visibleBooks.length - 1);
-    const raw = st.startPos - dx / dragUnit;
-    st.pos = Math.max(-0.32, Math.min(max + 0.32, raw));
-    applyTransforms(st.pos, visibleBooks.length);
+    if (!st.dragged || Math.abs(dx) < Math.abs(dy)) return;
+    const unit = e.currentTarget.clientWidth < 680 ? 158 : 220;
+    st.position = Math.max(-0.32, Math.min(books.length - 0.68, st.startPosition - dx / unit));
+    draw();
   };
 
-  const finishDrag = () => {
-    const st = trackStateRef.current;
-    if (!st.dragging) return;
-    st.dragging = false;
-    if (st.lockedAxis === "x") {
-      snapTo(Math.round(st.pos));
-    }
+  const finishDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const st = track.current;
+    if (st.pointer !== e.pointerId) return;
+    st.pointer = -1;
+    if (st.dragged) snapTo(Math.round(st.position));
   };
 
-  const onStageKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "ArrowLeft") {
-      e.preventDefault();
-      snapTo(safeIdx - 1);
-    } else if (e.key === "ArrowRight") {
-      e.preventDefault();
-      snapTo(safeIdx + 1);
-    } else if (e.key === "Enter" && focusedBook) {
-      e.preventDefault();
-      setOpenBook(focusedBook);
-    }
+  const onWheel = (e: React.WheelEvent) => {
+    if (locked.current || cmdkOpen || e.ctrlKey) return;
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (Math.abs(delta) < 2) return;
+    const st = track.current;
+    st.target = Math.max(0, Math.min(books.length - 1, st.target + delta * 0.0054));
+    if (wheelTimer.current) clearTimeout(wheelTimer.current);
+    wheelTimer.current = setTimeout(() => snapTo(Math.round(st.target)), 130);
   };
 
-  const onBookClick = (book: ExperienceDossierBook, idx: number) => {
-    if (trackStateRef.current.movedPx > 12) return;
-    if (idx !== safeIdx) {
-      snapTo(idx);
-      return;
+  const onStageKeyDown = (e: React.KeyboardEvent) => {
+    if (locked.current || cmdkOpen || e.defaultPrevented || e.metaKey || e.altKey || e.ctrlKey) return;
+    const keys: Record<string, number> = {
+      ArrowLeft: activeIdx - 1, ArrowRight: activeIdx + 1, Home: 0, End: books.length - 1,
+    };
+    if (e.key in keys) {
+      e.preventDefault();
+      snapTo(keys[e.key], true);
+    } else if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+      e.preventDefault();
+      extractBook(focusedBook);
     }
-    setOpenBook(book);
   };
 
   return (
-    <section className="books-band" aria-labelledby="books-band-heading">
-      <div className="books-band__head">
-        <div>
-          <span className="portrait-band__eyebrow">{labels.shelfEyebrow}</span>
-          <h2 id="books-band-heading" className="books-band__title">
-            {labels.shelfHeading}
-          </h2>
-          <p className="books-band__sub">{labels.shelfSub}</p>
-        </div>
-
-        <div
-          className="books-filters"
-          role="tablist"
-          aria-label={labels.shelfHeading}
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={filter === "all"}
-            className={`record-tab ${filter === "all" ? "is-active" : ""}`}
-            onClick={() => changeFilter("all")}
-          >
-            {labels.filterAll}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={filter === "work"}
-            className={`record-tab ${filter === "work" ? "is-active" : ""}`}
-            onClick={() => changeFilter("work")}
-          >
-            {labels.filterWork}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={filter === "org"}
-            className={`record-tab ${filter === "org" ? "is-active" : ""}`}
-            onClick={() => changeFilter("org")}
-          >
-            {labels.filterOrg}
-          </button>
-        </div>
-      </div>
-
+    <section className={`record-stage ${styles.shelf}`} aria-labelledby="record-stage-heading" onWheel={onWheel}>
+      <h1 id="record-stage-heading" className="sr-only">{labels.shelfHeading}</h1>
       <div
-        ref={stageRef}
-        className="books-stage"
-        data-books-stage
-        tabIndex={0}
-        role="region"
-        aria-label={labels.shelfHeading}
+        className="books-stage" data-books-stage tabIndex={0}
+        role="region" aria-label={labels.shelfHeading}
         onKeyDown={onStageKeyDown}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={finishDrag}
         onPointerCancel={finishDrag}
-        onPointerLeave={finishDrag}
+        onLostPointerCapture={finishDrag}
+        onPointerLeave={(event) => {
+          if (!event.currentTarget.hasPointerCapture(event.pointerId)) finishDrag(event);
+          setHoveredIdx(null);
+        }}
       >
-        <div className="books-stage__floor" aria-hidden="true" />
-
-        <div className="books-stage__rack">
-          {visibleBooks.map((book, idx) => {
-            const isSelected = idx === safeIdx;
+        <div
+          className={`books-stage__halftone ${hoveredIdx !== null || flight ? "is-active" : ""}`}
+          aria-hidden="true"
+        />
+        <div className={`books-stage__rack ${styles.rack}`} ref={rack}>
+          {books.map((book, idx) => {
+            const selected = idx === activeIdx;
+            const peeking = selected && hoveredIdx === idx;
             return (
               <button
-                key={book.id}
-                ref={(el) => {
-                  bookElsRef.current[idx] = el;
+                key={book.id} type="button" data-book-slug={book.slug}
+                data-extracting={selected && flight === "extracting" || undefined}
+                data-refiling={selected && flight === "refiling" || undefined}
+                data-peeking={peeking || undefined}
+                className={`book-3d book-3d--${book.tone} ${styles.book} ${selected ? "is-center" : ""} ${peeking ? "is-peeking" : ""} ${selected && flight ? "is-" + flight : ""}`}
+                onClick={(e) => {
+                  const st = track.current;
+                  if (locked.current || (e.detail && st.dragged)) return;
+                  if (!selected || (e.detail && Math.abs(st.position - idx) > 0.08)) snapTo(idx);
+                  else extractBook(book);
                 }}
-                type="button"
-                className={`book-3d book-3d--${book.tone} ${
-                  isSelected ? "is-center" : ""
-                }`}
-                onClick={() => onBookClick(book, idx)}
-                data-cursor={
-                  isSelected
-                    ? lang === "id"
-                      ? "BACA"
-                      : "READ"
-                    : book.num
-                }
-                aria-label={`${book.num} ${book.org} · ${book.role}`}
+                onPointerEnter={(e) => {
+                  if (e.pointerType !== "touch" && track.current.pointer === -1) {
+                    setHoveredIdx(idx);
+                    router.prefetch(book.href);
+                  }
+                }}
+                onPointerLeave={() => setHoveredIdx((cur) => cur === idx ? null : cur)}
+                onFocus={() => {
+                  if (track.current.pointer !== -1 || locked.current) return;
+                  setHoveredIdx(idx);
+                  snapTo(idx);
+                }}
+                onBlur={() => setHoveredIdx((cur) => cur === idx ? null : cur)}
+                aria-current={selected || undefined}
+                aria-label={`${book.num} ${book.org} · ${book.role} · ${book.period}`}
               >
-                <span className="book-3d__back" aria-hidden="true" />
-                <span className="book-3d__pages" aria-hidden="true" />
-
-                <span className="book-3d__sheet" aria-hidden="true">
-                  <span className="book-3d__sheet-head">{book.num}</span>
-                  <span className="book-3d__sheet-line" />
-                  <span className="book-3d__sheet-line book-3d__sheet-line--short" />
-                  <span className="book-3d__sheet-stamp">
-                    {book.chapters.length} CH
-                  </span>
-                </span>
-
-                <span className="book-3d__spine" aria-hidden="true">
-                  <span className="book-3d__spine-num">{book.num}</span>
-                  <span className="book-3d__spine-title">{book.spineCode}</span>
-                </span>
-
-                <span className="book-3d__cover">
-                  <span className="book-3d__cover-top">
-                    <span className="book-3d__vol">{book.num}</span>
-                    <span className="book-3d__cat">{book.categoryLabel}</span>
-                  </span>
-
-                  <span className="book-3d__cover-mid">
-                    <strong className="book-3d__org">{book.org}</strong>
-                    <span className="book-3d__role">{book.role}</span>
-                  </span>
-
-                  <span className="book-3d__cover-foot">
-                    <span className="book-3d__period">{book.period}</span>
-                    <span className="book-3d__badge">{book.scopeBadge}</span>
-                  </span>
-                </span>
+                <BookVolume book={book} />
               </button>
             );
           })}
         </div>
+        <RecordEmblem rack={rack} active={activeIdx} />
       </div>
-
-      {focusedBook ? (
-        <div className="books-dock">
-          <div className="books-dock__controls">
-            <button
-              type="button"
-              className="wheel-step-btn"
-              onClick={() => snapTo(safeIdx - 1)}
-              disabled={safeIdx <= 0}
-              aria-label={labels.prevBook}
-            >
-              ‹
-            </button>
-
-            <div className="books-dock__pills" role="group" aria-label={labels.shelfHeading}>
-              {visibleBooks.map((b, idx) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  className={`books-dock__pill ${
-                    idx === safeIdx ? "is-active" : ""
-                  }`}
-                  onClick={() => snapTo(idx)}
-                  aria-label={`${b.num} ${b.spineCode}`}
-                  aria-current={idx === safeIdx ? "true" : undefined}
-                >
-                  <span>{b.num}</span>
-                  <span className="books-dock__pill-code">{b.spineCode}</span>
-                </button>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              className="wheel-step-btn"
-              onClick={() => snapTo(safeIdx + 1)}
-              disabled={safeIdx >= visibleBooks.length - 1}
-              aria-label={labels.nextBook}
-            >
-              ›
-            </button>
-          </div>
-
-          <div className="books-dock__active">
-            <div className="books-dock__summary">
-              <div className="books-dock__line">
-                <span className="work-tag">{focusedBook.num}</span>
-                <strong>{focusedBook.org}</strong>
-              </div>
-              <p>{focusedBook.tldr}</p>
-              {focusedBook.skills.length > 0 ? (
-                <div className="books-dock__skills">
-                  {focusedBook.skills.map((sk) => (
-                    <span key={sk} className="stack-pill">
-                      <BrandIcon brand={sk} size={13} />
-                      <span>{sk}</span>
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-
-            <button
-              type="button"
-              className="btn-fill"
-              data-fill
-              data-cursor={lang === "id" ? "BACA" : "READ"}
-              onClick={() => setOpenBook(focusedBook)}
-            >
-              <span className="btn-fill__bg" aria-hidden="true" />
-              <span>
-                {labels.openBookCta} ({focusedBook.num})
-              </span>
-            </button>
-          </div>
-
-          <p className="books-dock__hint">{labels.dragHint}</p>
-        </div>
-      ) : null}
-
-      <OrgBookReader
-        book={openBook}
-        books={books}
-        lang={lang}
-        labels={labels}
-        onClose={() => setOpenBook(null)}
-        onSelectBook={(next) => {
-          const nextInVisible = visibleBooks.findIndex((b) => b.id === next.id);
-          if (nextInVisible >= 0) {
-            snapTo(nextInVisible);
-          } else {
-            setFilter("all");
-            setActiveIdx(next.index);
-            trackStateRef.current.pos = next.index;
-            trackStateRef.current.target = next.index;
-          }
-          setOpenBook(next);
+      <div
+        className={`record-info-anchor ${infoOpen ? "is-open" : ""} ${flight ? "is-busy" : ""}`}
+        onPointerEnter={(e) => {
+          if (e.pointerType !== "touch") setInfoState((s) => nextRecordInfoState(s, "hover_on"));
         }}
-      />
+        onPointerLeave={() => setInfoState((s) => nextRecordInfoState(s, "hover_off"))}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setInfoState({ pinned: false, hovered: false });
+        }}
+      >
+        <button
+          type="button" className="record-info-btn" data-record-info
+          aria-expanded={infoOpen}
+          aria-label={`${focusedBook.num} ${focusedBook.org} (${focusedBook.role})`}
+          onClick={() => setInfoState((s) => nextRecordInfoState(s, "click"))}
+        >
+          <span className="record-info-btn__ring" aria-hidden="true">i</span>
+        </button>
+        <div className="record-info-card" role="status" aria-live="polite">
+          <strong className="record-info-card__title">{focusedBook.org}</strong>
+          <div className="record-info-card__tags">
+            <span>{focusedBook.num} / 0{books.length}</span>
+            <span>{focusedBook.period}</span>
+            <span>{focusedBook.role}</span>
+          </div>
+        </div>
+      </div>
+      {failed && (
+        <a href={focusedBook.href} className={styles.error}>
+          {lang === "id" ? "Coba buka lagi" : "Try opening again"} · {focusedBook.org}
+        </a>
+      )}
     </section>
   );
 }

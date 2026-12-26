@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 import { prefersReducedMotion } from "@/engine/env";
 import type { Lang } from "@/data/types";
@@ -20,6 +20,9 @@ const SIGNATURE_SVG_PATH =
   "M 34 22 C 30 50, 22 86, 18 110 C 16 118, 22 106, 32 82 C 44 54, 66 36, 86 22 C 80 54, 72 88, 70 108 C 69 116, 84 96, 102 82 C 118 70, 132 66, 136 74 C 140 82, 120 94, 114 88 C 108 82, 120 68, 138 72 C 150 75, 152 96, 166 94 C 178 92, 190 72, 198 68 C 206 64, 204 88, 216 90 C 228 92, 246 44, 254 24 C 246 52, 236 86, 232 104 C 238 88, 256 68, 268 70 C 276 72, 254 84, 246 88 C 256 90, 268 102, 282 98 C 296 94, 306 76, 314 74 C 312 88, 316 96, 328 92 C 340 88, 352 74, 358 72 C 354 94, 344 120, 330 124 C 318 128, 316 114, 332 104 C 364 86, 428 76, 496 72";
 
 const CROSSBAR_PATH = "M 14 66 C 54 58, 108 50, 154 46";
+
+let mainSamples: ReturnType<typeof buildRibbonSamples> | undefined;
+let crossSamples: ReturnType<typeof buildRibbonSamples> | undefined;
 
 function buildRibbonSamples(
   pathEl: SVGPathElement,
@@ -91,11 +94,25 @@ export function InkSignature({
   lang?: Lang;
   autoPlay?: boolean;
 }) {
-  const wrapRef = useRef<HTMLSpanElement>(null);
+  const wrapRef = useRef<HTMLButtonElement>(null);
   const mainPathRef = useRef<SVGPathElement>(null);
   const crossPathRef = useRef<SVGPathElement>(null);
+  const [nearby, setNearby] = useState(false);
 
   useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      setNearby(true);
+    }, { rootMargin: "320px" });
+    observer.observe(wrap);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!nearby) return;
     const wrap = wrapRef.current;
     const mainPath = mainPathRef.current;
     const crossPath = crossPathRef.current;
@@ -112,8 +129,8 @@ export function InkSignature({
       return;
     }
 
-    const mainStroke = buildRibbonSamples(mainPath, 240, 3.8);
-    const crossStroke = buildRibbonSamples(crossPath, 60, 2.9);
+    const mainStroke = mainSamples ??= buildRibbonSamples(mainPath, 240, 3.8);
+    const crossStroke = crossSamples ??= buildRibbonSamples(crossPath, 60, 2.9);
     wrap.classList.add("is-ink");
 
     let scale = 1;
@@ -279,13 +296,14 @@ export function InkSignature({
       wrap.classList.remove("is-ink");
       canvas.remove();
     };
-  }, [autoPlay]);
+  }, [autoPlay, nearby]);
 
   return (
-    <span
+    <button
+      type="button"
       ref={wrapRef}
       className="signature"
-      data-cursor={lang === "id" ? "TTD" : "SIGN"}
+      aria-label={lang === "id" ? "Ulangi tanda tangan Rizky Ananda Herly" : "Replay Rizky Ananda Herly’s signature"}
       title={
         lang === "id"
           ? "Arahkan kursor atau klik untuk menulis ulang tanda tangan"
@@ -318,6 +336,6 @@ export function InkSignature({
         />
         <circle cx="510" cy="71" r="2.6" fill="currentColor" />
       </svg>
-    </span>
+    </button>
   );
 }

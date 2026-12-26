@@ -1,8 +1,11 @@
 "use client";
 
+import { createRenderer } from "@/engine/graphics";
+
+import { nearFooter } from "./nearFooter";
 import { useEffect, useRef } from "react";
 import { gsap } from "gsap";
-import { isTouch, prefersReducedMotion } from "@/engine/env";
+import { isTouch } from "@/engine/env";
 
 const PALM = 6;
 const CAPSULES = 21;
@@ -268,7 +271,8 @@ export function CodeHandsCanvas() {
 
   useEffect(() => {
     const host = hostRef.current;
-    if (!host || prefersReducedMotion()) return;
+    if (!host) return;
+    const media = matchMedia("(prefers-reduced-motion: reduce)");
 
     let disposed = false;
     let cleanupFn: (() => void) | undefined;
@@ -291,13 +295,14 @@ export function CodeHandsCanvas() {
 
         const touch = isTouch();
         const pixels = Math.min(window.devicePixelRatio || 1, touch ? 1.25 : 2);
-        const renderer = new Renderer({
+        const renderer = createRenderer(Renderer, {
           dpr: pixels,
           alpha: true,
           premultipliedAlpha: true,
           antialias: false,
           powerPreference: "high-performance",
         });
+        if (!renderer) return;
         const gl = renderer.gl;
         gl.clearColor(0, 0, 0, 0);
         gl.canvas.className = "code-hands__canvas";
@@ -523,7 +528,11 @@ export function CodeHandsCanvas() {
           state.nearTarget = 0;
         };
 
-        const ro = new ResizeObserver(() => resize());
+        let dirty = true;
+        const ro = new ResizeObserver(() => {
+          resize();
+          dirty = true;
+        });
         ro.observe(host);
 
         if (!touch) {
@@ -534,7 +543,7 @@ export function CodeHandsCanvas() {
         }
 
         const tick = (time: number) => {
-          if (document.hidden) return;
+          if (document.hidden || (media.matches && !dirty)) return;
           const exposure = isFooterRevealed(host);
           if (exposure <= 0) {
             if (state.hasReached && state.reach > 0.05) {
@@ -545,7 +554,12 @@ export function CodeHandsCanvas() {
             return;
           }
 
-          if (!state.hasReached && exposure > 0.16) {
+          if (media.matches) {
+            gsap.killTweensOf(state);
+            state.reach = 1;
+            state.hasReached = true;
+            dirty = false;
+          } else if (!state.hasReached && exposure > 0.16) {
             state.hasReached = true;
             gsap.to(state, {
               reach: 1,
@@ -593,27 +607,18 @@ export function CodeHandsCanvas() {
             document.removeEventListener("mouseleave", onPointerLeave);
           }
           host.classList.remove("is-ready");
-          host.innerHTML = "";
+          gl.canvas.remove();
+          gl.getExtension("WEBGL_lose_context")?.loseContext();
         };
       } catch {
         // Fallback outline SVG remains visible when WebGL is unavailable
       }
     };
 
-    if (document.documentElement.classList.contains("is-veil-done")) {
-      boot();
-    } else {
-      const onDone = () => boot();
-      window.addEventListener("rh:veil-done", onDone, { once: true });
-      return () => {
-        disposed = true;
-        window.removeEventListener("rh:veil-done", onDone);
-        cleanupFn?.();
-      };
-    }
-
+    const cancel = nearFooter(boot, 720);
     return () => {
       disposed = true;
+      cancel();
       cleanupFn?.();
     };
   }, []);

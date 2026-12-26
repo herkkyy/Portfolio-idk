@@ -1,0 +1,113 @@
+section.shelf {
+  padding: 0;
+  height: 100dvh;
+  min-height: 0;
+}
+
+.shelf [data-books-stage] {
+  perspective: none;
+}
+
+.shelf .rack {
+  transform-style: flat;
+  isolation: isolate;
+}
+
+.shelf .book {
+  width: min(clamp(208px, 20.5vw, 248px), 42dvh);
+  height: min(clamp(286px, 39vh, 344px), 56dvh);
+}
+
+.shelf .book > * {
+  pointer-events: none;
+}
+
+.shelf .book:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 6px;
+}
+
+.shelf .book .cover {
+  display: grid;
+  grid-template: 100% / 100%;
+  padding: 0;
+  place-items: center;
+  transform: translateZ(2px);
+}
+
+.shelf .book[aria-current]:is(:hover, :focus-visible, [data-peeking]) .cover {
+  transform: translateZ(2px) rotateY(-18deg);
+}
+
+.emblem {
+  display: grid;
+  width: 54%;
+  max-width: 118px;
+  aspect-ratio: 1;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 2px rgb(0 0 0 / 32%));
+}
+
+.emblem:is([data-record-emblem="daspro-sql"], [data-record-emblem="sre"], [data-record-emblem="produktifkuy"]) {
+  width: 68%;
+  max-width: 138px;
+}
+
+.emblem > * {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.emblem:has(canvas) > img {
+  visibility: hidden;
+}
+
+.shelf.frozen {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  opacity: 0.12;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.frozen .book[data-open] .cover {
+  transform: translateZ(2px) rotateY(-54deg);
+}
+
+.frozen [data-open] [data-book-sheet] {
+  transform: translate3d(42px, 68dvh, -1px) rotateZ(1.5deg);
+}
+
+@media (max-width: 640px) {
+  .shelf .book {
+    width: min(186px, 54vw, 39dvh);
+    height: min(262px, 76vw, 55dvh);
+  }
+}
+
+@media (max-height: 460px) {
+  .shelf .book {
+    width: min(34dvh, 42vw);
+    height: min(46dvh, 60vw);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelf .book > * {
+    transition: none;
+  }
+}
+
+.error {
+  position: absolute;
+  top: var(--header-h);
+  inset-inline: 0;
+  text-align: center;
+  line-height: 44px;
+  color: var(--accent-link);
+  text-decoration: underline;
+}

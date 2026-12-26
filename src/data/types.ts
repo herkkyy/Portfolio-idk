@@ -338,7 +338,6 @@ export interface SiteDictionary {
     colVerify: string;
     colDirect: string;
     cvPlaceholderLabel: string;
-    colophon: string;
   };
   cmdk: {
     placeholder: string;

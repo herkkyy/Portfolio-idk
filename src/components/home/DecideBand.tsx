@@ -49,34 +49,37 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
       const s4 = smooth(clamp01((p - 0.6) / 0.22));
       const s5 = smooth(clamp01((p - 0.78) / 0.22));
 
-      const maxFs = Math.min(58, Math.max(30, window.innerWidth * 0.041));
-      const fs = lerp(24, maxFs, s1);
-      const wght = Math.round(lerp(400, 820, s2));
-      const ls = lerp(0.028, -0.032, s3);
-      const lh = lerp(1.42, 1.08, s3);
+      const maxFs = Math.min(68, Math.max(30, window.innerWidth * 0.048));
+      const fs = lerp(22, maxFs, s1);
+      const opsz = Math.round(lerp(14, 72, s1));
+      const wght = Math.round(lerp(400, 790, s2));
+      const ls = lerp(0.0, -0.036, s3);
+      const lh = lerp(1.44, 0.98, s3);
 
       sent.style.fontSize = `${fs.toFixed(1)}px`;
       sent.style.fontWeight = String(wght);
-      sent.style.fontVariationSettings = `"wght" ${wght}`;
+      sent.style.fontVariationSettings = `"opsz" ${opsz}, "wght" ${wght}`;
       sent.style.letterSpacing = `${ls.toFixed(3)}em`;
       sent.style.lineHeight = lh.toFixed(2);
 
-      board.style.backgroundColor =
-        s4 > 0.4 ? "rgba(16, 20, 36, 0.90)" : "rgba(21, 21, 24, 0.86)";
-      keyEl.style.color = s4 > 0.15 ? "#ff5b2e" : "#f5f5f3";
+      // Authentic S&B light artboard inside #1c1c1c Figma dot workspace (#ffffff -> #f3f0e7 on stage 04)
+      board.style.backgroundColor = s4 > 0.35 ? "#f3f0e7" : "#ffffff";
+      keyEl.style.color = s4 > 0.15 ? "#3a1fff" : "#121212";
 
       const totalLen = uPath.getTotalLength() || 240;
       uPath.style.strokeDasharray = String(totalLen);
       uPath.style.strokeDashoffset = String(totalLen * (1 - s5));
+      uPath.style.opacity = s5 > 0.02 ? "1" : "0";
 
       if (valSizeRef.current)
-        valSizeRef.current.textContent = `${Math.round(fs)} px`;
+        valSizeRef.current.textContent = `${Math.round(fs)}`;
       if (valWeightRef.current) valWeightRef.current.textContent = String(wght);
       if (valTrackRef.current)
         valTrackRef.current.textContent = `${(ls * 100).toFixed(1)}%`;
-      if (valLeadRef.current) valLeadRef.current.textContent = lh.toFixed(2);
+      if (valLeadRef.current)
+        valLeadRef.current.textContent = `${Math.round(lh * 100)}%`;
       if (valAccentRef.current)
-        valAccentRef.current.textContent = s4 > 0.15 ? "#FF5B2E" : "#F5F5F3";
+        valAccentRef.current.textContent = s4 > 0.15 ? "#3A1FFF" : "#121212";
       if (valLineRef.current)
         valLineRef.current.textContent =
           s5 > 0.08 ? `${Math.round(s5 * 100)}%` : dict.decide.fields.off;
@@ -84,9 +87,9 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
       const boxEl = sel || sent;
       const r = boxEl.getBoundingClientRect();
       if (dimBadgeRef.current && r.width > 0) {
-        dimBadgeRef.current.textContent = `${Math.round(r.width)} × ${Math.round(
-          r.height
-        )}`;
+        dimBadgeRef.current.textContent = `${Math.round(
+          r.width
+        )} × ${Math.round(r.height)}`;
       }
 
       const idx = Math.min(4, Math.floor(clamp01(p) * 4.999));
@@ -110,7 +113,6 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
       return;
     }
 
-    // On mobile & tablet (<=1060px), animate cleanly on viewport entry and allow smooth pill taps without heavy pin
     if (isMobile() || window.innerWidth <= 1060) {
       stRef.current = null;
       progProxyRef.current.v = 0.08;
@@ -176,45 +178,56 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
   const currentStage = dict.decide.stages[activeStage] || dict.decide.stages[0];
 
   return (
-    <section id="decide" ref={trackRef} className="decide-track">
+    <section
+      id="decide"
+      ref={trackRef}
+      className="decide-track"
+      data-ghosts-stay="true"
+    >
       <div className="decide-section">
         <div className="decide-shell">
           <div className="decide-top">
             <span className="decide-eyebrow">
-              {dict.decide.eyebrow} · 0{activeStage + 1} / 05
+              <span className="decide-eyebrow__slashes" aria-hidden="true">
+                {"// "}
+              </span>
+              {dict.decide.eyebrow}
             </span>
-            <div
-              className="decide-steps"
-              role="tablist"
-              aria-label={dict.decide.eyebrow}
-            >
-              {dict.decide.stages.map((st, idx) => (
-                <button
-                  key={st.label}
-                  type="button"
-                  role="tab"
-                  aria-selected={idx === activeStage}
-                  className={`decide-step-pill ${
-                    idx === activeStage ? "is-active" : ""
-                  }`}
-                  onClick={() => jumpToStage(idx)}
-                >
-                  <span>0{idx + 1}</span>
-                  <span>{st.label}</span>
-                </button>
-              ))}
+
+            <div className="decide-top__right">
+              <span className="decide-step-readout">
+                {dict.decide.stepWord} <b>0{activeStage + 1}</b>/05
+              </span>
+              <div
+                className="decide-steps"
+                role="tablist"
+                aria-label={dict.decide.eyebrow}
+              >
+                {dict.decide.stages.map((st, idx) => (
+                  <button
+                    key={st.label}
+                    type="button"
+                    role="tab"
+                    aria-selected={idx === activeStage}
+                    className={`decide-step-pill ${
+                      idx === activeStage ? "is-active" : ""
+                    }`}
+                    onClick={() => jumpToStage(idx)}
+                  >
+                    <span>0{idx + 1}</span>
+                    <span>{st.label}</span>
+                  </button>
+                ))}
+              </div>
             </div>
+          </div>
+
+          <div className="decide-frame-label" aria-hidden="true">
+            <b># {dict.decide.boardName}</b> Desktop · 1440
           </div>
 
           <div className="decide-grid">
             <div ref={boardRef} className="decide-board">
-              <div className="decide-board__chrome">
-                <span>{dict.decide.boardName}</span>
-                <span ref={dimBadgeRef} className="decide-board__dim">
-                  360 × 124
-                </span>
-              </div>
-
               <div className="decide-board__center">
                 <div ref={selRef} className="decide-selection">
                   <span
@@ -240,21 +253,26 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
                       {dict.decide.textKey}
                       <svg
                         className="decide-underline"
-                        viewBox="0 0 240 14"
+                        viewBox="0 0 240 16"
                         fill="none"
                         preserveAspectRatio="none"
                         aria-hidden="true"
                       >
                         <path
                           ref={uPathRef}
-                          d="M3 10.5C68 3.6 168 3.2 237 9.2"
+                          d="M3 11.5C68 4.2 168 14.4 237 9.2"
                           stroke="#ff5b2e"
-                          strokeWidth="3.2"
+                          strokeWidth="4.2"
                           strokeLinecap="round"
                         />
                       </svg>
                     </em>
+                    .
                   </p>
+
+                  <span ref={dimBadgeRef} className="decide-selection__dim">
+                    780 × 312
+                  </span>
                 </div>
               </div>
 
@@ -265,57 +283,77 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
               className="decide-inspector"
               aria-label="Typography and token inspector"
             >
-              <div className="decide-field">
-                <span>{dict.decide.fields.font}</span>
-                <strong>Mona Sans</strong>
+              <div className="decide-inspector__head">
+                <span className="decide-inspector__t" aria-hidden="true">
+                  T
+                </span>
+                <strong>{dict.decide.boardName}</strong>
               </div>
-              <div
-                className={`decide-field ${
-                  currentStage.field === "size" ? "is-lit" : ""
-                }`}
-              >
-                <span>{dict.decide.fields.size}</span>
-                <strong ref={valSizeRef}>26 px</strong>
+
+              <div className="decide-inspector__group">
+                <span className="decide-inspector__cat">
+                  {dict.lang === "id" ? "Tipografi" : "Typography"}
+                </span>
+
+                <div className="decide-field">
+                  <span>{dict.decide.fields.font}</span>
+                  <strong>Bricolage</strong>
+                </div>
+                <div
+                  className={`decide-field ${
+                    currentStage.field === "size" ? "is-lit" : ""
+                  }`}
+                >
+                  <span>{dict.decide.fields.size}</span>
+                  <strong ref={valSizeRef}>24</strong>
+                </div>
+                <div
+                  className={`decide-field ${
+                    currentStage.field === "weight" ? "is-lit" : ""
+                  }`}
+                >
+                  <span>{dict.decide.fields.weight}</span>
+                  <strong ref={valWeightRef}>400</strong>
+                </div>
+                <div
+                  className={`decide-field ${
+                    currentStage.field === "spacing" ? "is-lit" : ""
+                  }`}
+                >
+                  <span>{dict.decide.fields.tracking}</span>
+                  <strong ref={valTrackRef}>0.0%</strong>
+                </div>
+                <div
+                  className={`decide-field ${
+                    currentStage.field === "spacing" ? "is-lit" : ""
+                  }`}
+                >
+                  <span>{dict.decide.fields.leading}</span>
+                  <strong ref={valLeadRef}>144%</strong>
+                </div>
               </div>
-              <div
-                className={`decide-field ${
-                  currentStage.field === "weight" ? "is-lit" : ""
-                }`}
-              >
-                <span>{dict.decide.fields.weight}</span>
-                <strong ref={valWeightRef}>400</strong>
-              </div>
-              <div
-                className={`decide-field ${
-                  currentStage.field === "spacing" ? "is-lit" : ""
-                }`}
-              >
-                <span>{dict.decide.fields.tracking}</span>
-                <strong ref={valTrackRef}>2.8%</strong>
-              </div>
-              <div
-                className={`decide-field ${
-                  currentStage.field === "spacing" ? "is-lit" : ""
-                }`}
-              >
-                <span>{dict.decide.fields.leading}</span>
-                <strong ref={valLeadRef}>1.42</strong>
-              </div>
-              <div
-                className={`decide-field ${
-                  currentStage.field === "colour" ? "is-lit" : ""
-                }`}
-              >
-                <span>{dict.decide.fields.accent}</span>
-                <strong ref={valAccentRef}>#F5F5F3</strong>
-              </div>
-              <div
-                className={`decide-field ${
-                  currentStage.field === "detail" ? "is-lit" : ""
-                }`}
-              >
-                <span>{dict.decide.fields.underline}</span>
-                <strong ref={valLineRef}>{dict.decide.fields.off}</strong>
+
+              <div className="decide-inspector__group">
+                <span className="decide-inspector__cat">
+                  {dict.lang === "id" ? "Warna & Bukti" : "Color & Details"}
+                </span>
+
+                <div
+                  className={`decide-field ${
+                    currentStage.field === "colour" ? "is-lit" : ""
+                  }`}
+                >
+                  <span>{dict.decide.fields.accent}</span>
+                  <strong ref={valAccentRef}>#121212</strong>
+                </div>
+                <div
+                  className={`decide-field ${
+                    currentStage.field === "detail" ? "is-lit" : ""
+                  }`}
+                >
+                  <span>{dict.decide.fields.underline}</span>
+                  <strong ref={valLineRef}>{dict.decide.fields.off}</strong>
+                </div>
               </div>
             </aside>
           </div>

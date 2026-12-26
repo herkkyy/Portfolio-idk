@@ -4,12 +4,15 @@ import type { NextConfig } from "next";
 // (hidden with <Activity>), which breaks the GSAP page lifecycle in src/engine
 // (cleanup must revert SplitText and ScrollTriggers on an unmounted page).
 const nextConfig: NextConfig = {
+  async redirects() {
+    return [{ source: "/favicon.ico", destination: "/icon.svg", permanent: false }];
+  },
   images: {
     formats: ["image/avif", "image/webp"],
   },
   turbopack: {
     rules: {
-      "*.css": {
+      "globals.css": {
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",
       },

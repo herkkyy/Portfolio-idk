@@ -1,5 +1,7 @@
 "use client";
 
+import { createRenderer } from "@/engine/graphics";
+
 import { useEffect, useRef } from "react";
 import { gsap } from "gsap";
 import { isTouch, prefersReducedMotion } from "@/engine/env";
@@ -113,9 +115,9 @@ void main() {
     foldLine(sp.y + cos(sp.x * 0.0031) * 2.0, uRes.y * 0.72) +
     foldLine(sp.x + sin(sp.y * 0.0033) * 1.8, uRes.x * 0.50);
 
-  vec3 darkBase = vec3(0.118, 0.118, 0.122);
+  vec3 darkBase = vec3(0.078, 0.078, 0.082);
   vec3 lightBase = vec3(0.953, 0.941, 0.906);
-  vec3 base = mix(lightBase, darkBase, uDark) + grain + fineGrain + crease;
+  vec3 base = mix(lightBase, darkBase, uDark) + (grain + fineGrain) * wakeAmt + crease;
 
   float caustic =
     vnoise2(sp * 0.015) * 0.65 + vnoise2(sp * 0.044 + 11.7) * 0.35;
@@ -183,13 +185,14 @@ export function PaperRippleCanvas() {
         if (disposed || !host.isConnected) return;
 
         const touchMode = isTouch();
-        const renderer = new Renderer({
+        const renderer = createRenderer(Renderer, {
           dpr: Math.min(window.devicePixelRatio || 1, touchMode ? 1.15 : 1.85),
           alpha: false,
           antialias: false,
           depth: false,
           stencil: false,
         });
+        if (!renderer) return;
         const gl = renderer.gl;
         gl.canvas.className = "paper-ripple-gl";
         gl.canvas.setAttribute("aria-hidden", "true");

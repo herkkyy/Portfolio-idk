@@ -1,15 +1,14 @@
-import { Mona_Sans, Martian_Mono } from "next/font/google";
+import { Bricolage_Grotesque, JetBrains_Mono } from "next/font/google";
 
-export const displayFont = Mona_Sans({
+export const displayFont = Bricolage_Grotesque({
   subsets: ["latin"],
-  axes: ["wdth"],
+  axes: ["opsz", "wdth"],
   variable: "--font-display",
   display: "swap",
 });
 
-export const monoFont = Martian_Mono({
+export const monoFont = JetBrains_Mono({
   subsets: ["latin"],
-  axes: ["wdth"],
   variable: "--font-mono",
   display: "swap",
 });

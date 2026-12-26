@@ -44,7 +44,6 @@ export function MotionLabView({ lang }: { lang: Lang }) {
               <article
                 key={reel.id}
                 className={`major-row ${isLit ? "is-highlighted" : ""}`}
-                data-cursor={lang === "id" ? "PUTAR" : "SCREEN"}
                 onPointerEnter={(e) => {
                   if (e.pointerType !== "touch") setActiveId(reel.id);
                 }}
@@ -57,17 +56,19 @@ export function MotionLabView({ lang }: { lang: Lang }) {
                 <button
                   type="button"
                   className="major-row__trigger"
-                  onFocus={() => setActiveId(reel.id)}
+                  onFocus={(event) => {
+                    if (event.currentTarget.matches(":focus-visible")) setActiveId(reel.id);
+                  }}
                   onBlur={() =>
                     setActiveId((cur) => (cur === reel.id ? null : cur))
                   }
-                  onClick={() => {
+                  onClick={(event) => {
                     // On touch screens, first tap highlights & plays the preview; second tap opens screening modal
                     if (isTouch() && activeId !== reel.id) {
                       setActiveId(reel.id);
                       return;
                     }
-                    openReel(M.reels, idx);
+                    openReel(M.reels, idx, event.currentTarget);
                   }}
                   aria-label={`${M.playLabel}: ${reel.title}`}
                 >
@@ -117,7 +118,7 @@ export function MotionLabView({ lang }: { lang: Lang }) {
                   <button
                     type="button"
                     className="major-ig-link major-open-direct"
-                    onClick={() => openReel(M.reels, idx)}
+                    onClick={(event) => openReel(M.reels, idx, event.currentTarget)}
                   >
                     {M.playLabel}
                   </button>

@@ -1,13 +1,18 @@
 import { gsap } from "gsap";
 import { prefersReducedMotion } from "./env";
 import {
-  BOOT_STEPS,
   setBootBusy,
   setVeilMode,
   syncVeilDom,
   veilState,
   waitVeilReady,
 } from "./veil";
+import {
+  BOOT_CLIMB_HOPS,
+  VEIL_TIMINGS,
+  computeBootClimbOffsetPx,
+  computeBootStripProgress,
+} from "./veilTiming";
 
 function criticalAssets(): Promise<unknown>[] {
   const imgs = [
@@ -54,65 +59,105 @@ export async function runLoader(): Promise<void> {
   veilState.active = true;
   syncVeilDom();
 
-  const curSlot = root.querySelector<HTMLElement>("[data-veil-cur]");
-  const nextSlot = root.querySelector<HTMLElement>("[data-veil-next]");
-  const outNodes = root.querySelectorAll<HTMLElement>("[data-veil-out]");
   const bootLayer = root.querySelector<HTMLElement>("[data-veil-boot]");
+  const wordEl = root.querySelector<HTMLElement>("[data-veil-word]");
+  const travelEl = root.querySelector<HTMLElement>("[data-veil-travel]");
+  const countEl = root.querySelector<HTMLElement>("[data-veil-count]");
+  const stripEl = root.querySelector<HTMLElement>("[data-veil-strip]");
 
-  const assetsReady = Promise.race([
-    Promise.allSettled(criticalAssets()),
-    new Promise((r) => setTimeout(r, 2000)),
-  ]);
+  let alreadySeen = false;
+  try {
+    alreadySeen = sessionStorage.getItem("rh:veil-seen") === "1";
+    sessionStorage.setItem("rh:veil-seen", "1");
+  } catch {}
 
-  if (curSlot && nextSlot) {
-    gsap.set(curSlot, { yPercent: 0, opacity: 1 });
-    gsap.set(nextSlot, { yPercent: 105, opacity: 0 });
-  }
+  if (alreadySeen) {
+    if (bootLayer) bootLayer.hidden = true;
+    await Promise.all([
+      waitVeilReady(700),
+      Promise.race([
+        Promise.all(criticalAssets()),
+        new Promise((r) => setTimeout(r, 900)),
+      ]),
+    ]);
 
-  // Wait briefly for the veil WebGL shader to finish compiling before stepping digits
-  await waitVeilReady(900);
-  await new Promise<void>((r) => requestAnimationFrame(() => r()));
-
-  // Smooth non-skippable Carter odometer stepping cleanly through 0 -> 100
-  await Promise.all([
-    assetsReady,
-    new Promise<void>((resolve) => {
-      const odoTl = gsap.timeline({
+    let revealed = false;
+    await new Promise<void>((resolve) => {
+      gsap.to(veilState, {
+        uBot: 1.08,
+        duration: VEIL_TIMINGS.repeatBootLiftDuration,
+        ease: "expo.inOut",
+        onUpdate: () => {
+          syncVeilDom();
+          if (!revealed && veilState.uBot >= VEIL_TIMINGS.revealThreshold) {
+            revealed = true;
+            document.documentElement.classList.add("is-loaded");
+            window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
+          }
+        },
         onComplete: () => resolve(),
       });
+    });
 
-      for (let i = 1; i < BOOT_STEPS.length; i++) {
-        const curVal = String(BOOT_STEPS[i - 1]);
-        const nextVal = String(BOOT_STEPS[i]);
-        const at = (i - 1) * 0.118;
+    veilState.active = false;
+    setBootBusy(false);
+    syncVeilDom();
+    setVeilMode("nav");
+    if (!revealed) {
+      document.documentElement.classList.add("is-loaded");
+      window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
+    }
+    document.documentElement.classList.add("is-veil-done");
+    window.dispatchEvent(new CustomEvent("rh:veil-done"));
+    return;
+  }
 
-        odoTl
-          .add(() => {
-            if (!curSlot || !nextSlot) return;
-            curSlot.textContent = curVal;
-            nextSlot.textContent = nextVal;
-            gsap.set(curSlot, { yPercent: 0, opacity: 1 });
-            gsap.set(nextSlot, { yPercent: 105, opacity: 0.35 });
-          }, at)
-          .to(
-            curSlot,
-            { yPercent: -105, opacity: 0, duration: 0.105, ease: "expo.inOut" },
-            at
-          )
-          .to(
-            nextSlot,
-            { yPercent: 0, opacity: 1, duration: 0.105, ease: "expo.out" },
-            at
-          );
+  if (bootLayer) bootLayer.hidden = false;
+  if (wordEl) gsap.set(wordEl, { yPercent: 0, autoAlpha: 1 });
+  if (travelEl) gsap.set(travelEl, { y: 0, autoAlpha: 1 });
+  if (stripEl) stripEl.style.transform = "translate3d(0, 0em, 0)";
+
+  const proxy = { pct: 0 };
+  const moveCounter = travelEl ? gsap.quickSetter(travelEl, "y", "px") : null;
+  let lastClimbY = 0;
+
+  const syncClimbDom = () => {
+    const stripProg = computeBootStripProgress(proxy.pct);
+    if (stripEl) {
+      stripEl.style.transform = `translate3d(0, ${-stripProg.toFixed(4)}em, 0)`;
+    }
+    if (travelEl) {
+      const counterH = countEl?.offsetHeight || 92;
+      lastClimbY = computeBootClimbOffsetPx(
+        proxy.pct,
+        window.innerHeight,
+        counterH,
+        24
+      );
+      moveCounter?.(lastClimbY);
+    }
+  };
+
+  syncClimbDom();
+
+  await Promise.all([
+    waitVeilReady(900),
+    Promise.race([
+      Promise.all(criticalAssets()),
+      new Promise((r) => setTimeout(r, 2400)),
+    ]),
+    new Promise<void>((resolve) => {
+      const odoTl = gsap.timeline({ onComplete: () => resolve() });
+      for (const hop of BOOT_CLIMB_HOPS) {
+        odoTl.to(proxy, {
+          pct: hop.to,
+          delay: hop.delay,
+          duration: hop.duration,
+          ease: "power2.inOut",
+          onUpdate: syncClimbDom,
+        });
       }
-      odoTl.add(() => {
-        if (curSlot && nextSlot) {
-          curSlot.textContent = "100";
-          gsap.set(curSlot, { yPercent: 0, opacity: 1 });
-          gsap.set(nextSlot, { yPercent: 105, opacity: 0 });
-        }
-      }, (BOOT_STEPS.length - 1) * 0.118);
-      odoTl.to({}, { duration: 0.06 });
+      odoTl.to({}, { duration: 0.1 });
     }),
   ]);
 
@@ -122,27 +167,44 @@ export async function runLoader(): Promise<void> {
       onComplete: () => resolve(),
     });
 
-    tl.to(
-      outNodes,
-      {
-        y: -26,
-        autoAlpha: 0,
-        duration: 0.26,
-        stagger: 0.035,
-        ease: "power2.in",
-      },
-      0
-    );
+    if (wordEl) {
+      tl.to(
+        wordEl,
+        {
+          yPercent: -120,
+          autoAlpha: 0,
+          duration: 0.44,
+          ease: "power2.in",
+        },
+        0
+      );
+    }
+
+    if (travelEl) {
+      tl.to(
+        travelEl,
+        {
+          y: lastClimbY - 140,
+          autoAlpha: 0,
+          duration: 0.48,
+          ease: "power2.in",
+        },
+        0.03
+      );
+    }
 
     tl.to(
       veilState,
       {
         uBot: 1.08,
-        duration: 0.88,
-        ease: "power2.inOut",
+        duration: VEIL_TIMINGS.bootLiftDuration,
+        ease: "expo.inOut",
         onUpdate: () => {
           syncVeilDom();
-          if (!revealedDispatched && veilState.uBot >= 0.42) {
+          if (
+            !revealedDispatched &&
+            veilState.uBot >= VEIL_TIMINGS.revealThreshold
+          ) {
             revealedDispatched = true;
             document.documentElement.classList.add("is-loaded");
             window.dispatchEvent(new CustomEvent("rh:veil-reveal"));

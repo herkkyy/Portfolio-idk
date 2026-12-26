@@ -274,8 +274,8 @@ export function SelectedWorkBand({ dict }: { dict: SiteDictionary }) {
             <path
               ref={brushRef}
               d="M 8 34 C 86 16, 214 14, 332 28 C 246 39, 118 41, 24 38"
-              stroke="rgba(37, 65, 255, 0.28)"
-              strokeWidth="15"
+              stroke="rgba(255, 91, 46, 0.34)"
+              strokeWidth="12"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
@@ -312,7 +312,6 @@ export function SelectedWorkBand({ dict }: { dict: SiteDictionary }) {
             className={`work-clean-row ${hoveredIdx === idx ? "is-active" : ""}`}
             data-reveal="up"
             data-work-idx={idx}
-            data-cursor={dict.lang === "id" ? "BUKA" : "OPEN"}
             onPointerEnter={(e) => {
               if (e.pointerType === "touch") return;
               const el = previewRef.current;

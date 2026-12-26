@@ -1,8 +1,11 @@
 "use client";
 
+import { createRenderer } from "@/engine/graphics";
+
 import { useEffect, useRef } from "react";
 import { prefersReducedMotion } from "@/engine/env";
 import { bindVeilWake, markVeilReady, veilState } from "@/engine/veil";
+import { BOOT_STEPS } from "@/engine/veilTiming";
 
 const VERT = /* glsl */ `
 attribute vec2 uv;
@@ -22,6 +25,8 @@ uniform vec2 uRes;
 uniform float uTop;
 uniform float uBot;
 uniform float uSeed;
+uniform float uTime;
+uniform float uLight;
 uniform sampler2D tFiber;
 
 float hash12(vec2 p) {
@@ -37,20 +42,20 @@ float vnoise(float x, float salt) {
   return mix(hash12(vec2(i, uSeed + salt)), hash12(vec2(i + 1.0, uSeed + salt)), u);
 }
 
-float tearOuter(float xPx, float salt) {
+float tearOuter(float xPx, float salt, float qShift) {
   float nx = xPx / max(uRes.x, 360.0);
   float sweep = (vnoise(nx * 1.55, salt) - 0.5) * 48.0;
   float ridge = (abs(vnoise(nx * 4.2, salt + 3.1) - 0.5) * 2.0 - 0.5) * 16.0;
-  float notch = (vnoise(xPx * 0.032, salt + 7.4) - 0.5) * 6.5;
-  float teeth = (vnoise(xPx * 0.16, salt + 13.2) - 0.5) * 3.0;
+  float notch = (vnoise(xPx * 0.032 + qShift * 0.35, salt + 7.4) - 0.5) * 6.5;
+  float teeth = (vnoise(xPx * 0.16 + qShift * 1.1, salt + 13.2) - 0.5) * 3.0;
   return sweep + ridge + notch + teeth;
 }
 
-float pulpSpan(float xPx, float salt) {
+float pulpSpan(float xPx, float salt, float qShift) {
   float nx = xPx / max(uRes.x, 360.0);
   float broad = vnoise(nx * 2.4, salt + 19.3);
-  float jag = vnoise(nx * 8.5, salt + 27.1);
-  float grain = vnoise(xPx * 0.09, salt + 33.7);
+  float jag = vnoise(nx * 8.5 + qShift * 0.22, salt + 27.1);
+  float grain = vnoise(xPx * 0.09 + qShift * 0.8, salt + 33.7);
   return 18.0 + broad * 26.0 + jag * 9.0 + grain * 4.5;
 }
 
@@ -58,22 +63,24 @@ void main() {
   vec2 px = vec2(vUv.x * uRes.x, (1.0 - vUv.y) * uRes.y);
   float H = max(uRes.y, 1.0);
 
-  vec2 fiberUv = fract(px / 256.0);
+  // 8Hz quantized stop-motion crawl on torn paper fibers during veil travel
+  float qTime = floor(uTime * 8.0) / 8.0;
+  vec2 fiberUv = fract((px + vec2(qTime * 3.0, qTime * 1.5)) / 256.0);
   vec3 fiberTex = texture2D(tFiber, fiberUv).rgb;
   float microFuzz = (fiberTex.g - 0.5) * 5.5;
 
   float topBase = uTop * H;
   float botBase = (1.0 - uBot) * H;
 
-  float topOuter = topBase - 34.0 + tearOuter(px.x, 1.1) + microFuzz;
-  float topInner = topOuter + pulpSpan(px.x + 140.0, 5.4);
+  float topOuter = topBase - 34.0 + tearOuter(px.x, 1.1, qTime) + microFuzz;
+  float topInner = topOuter + pulpSpan(px.x + 140.0, 5.4, qTime);
 
-  float botInner = botBase - pulpSpan(px.x + 210.0, 9.8);
-  float botOuter = botInner + pulpSpan(px.x, 14.2) + microFuzz;
+  float botInner = botBase - pulpSpan(px.x + 210.0, 9.8, qTime);
+  float botOuter = botInner + pulpSpan(px.x, 14.2, qTime) + microFuzz;
 
   if (px.y < topOuter || px.y > botOuter) {
     float dist = px.y < topOuter ? (topOuter - px.y) : (px.y - botOuter);
-    float shadow = exp(-dist * 0.11) * 0.42 * step(0.0, dist);
+    float shadow = exp(-dist * 0.11) * (0.42 - uLight * 0.14) * step(0.0, dist);
     gl_FragColor = vec4(0.015, 0.015, 0.018, shadow);
     return;
   }
@@ -88,10 +95,18 @@ void main() {
 
     float outerAlpha = smoothstep(0.0, 0.08 + (1.0 - fiberTex.r) * 0.09, t);
     float plyStep = smoothstep(0.58, 0.96, t);
-    vec3 warmPulp = vec3(0.895, 0.885, 0.862) * 0.58 + fiberTex * 0.46;
-    vec3 innerPly = vec3(0.755, 0.745, 0.722) * 0.65 + fiberTex * 0.35;
+    vec3 warmPulp = mix(
+      vec3(0.905, 0.895, 0.872),
+      vec3(0.975, 0.968, 0.952),
+      uLight
+    ) * 0.62 + fiberTex * 0.42;
+    vec3 innerPly = mix(
+      vec3(0.755, 0.745, 0.722),
+      vec3(0.865, 0.855, 0.832),
+      uLight
+    ) * 0.68 + fiberTex * 0.32;
     vec3 pulpCol = mix(warmPulp, innerPly, plyStep * 0.68);
-    pulpCol *= 1.0 - 0.22 * smoothstep(0.90, 1.0, t);
+    pulpCol *= 1.0 - (0.22 - uLight * 0.10) * smoothstep(0.90, 1.0, t);
     gl_FragColor = vec4(pulpCol, outerAlpha);
     return;
   }
@@ -99,7 +114,8 @@ void main() {
   float grain = (hash12(floor(px * 0.5)) - 0.5) * 0.022;
   float fiberLift = (fiberTex.r - 0.5) * 0.020;
   float vCrease = (exp(-pow((px.x - uRes.x * 0.50) * 0.85, 2.0)) - exp(-pow((px.x - uRes.x * 0.50 - 1.5) * 0.85, 2.0))) * 0.016;
-  vec3 stock = vec3(0.110, 0.110, 0.115) + grain + fiberLift + vCrease;
+  vec3 baseStock = mix(vec3(0.098, 0.098, 0.106), vec3(0.847, 0.839, 0.816), uLight);
+  vec3 stock = baseStock + grain + fiberLift + vCrease;
   gl_FragColor = vec4(stock, 1.0);
 }
 `;
@@ -173,12 +189,13 @@ export function PaperVeil() {
           await import("ogl");
         if (disposed || !host.isConnected) return;
 
-        const renderer = new Renderer({
+        const renderer = createRenderer(Renderer, {
           dpr: Math.min(window.devicePixelRatio || 1, 2),
           alpha: true,
           premultipliedAlpha: false,
           antialias: false,
         });
+        if (!renderer) return markVeilReady();
         const gl = renderer.gl;
         gl.canvas.className = "veil-gl-canvas";
         gl.canvas.setAttribute("aria-hidden", "true");
@@ -194,6 +211,9 @@ export function PaperVeil() {
           magFilter: gl.LINEAR,
         });
 
+        const readLightFlag = () =>
+          document.documentElement.dataset.theme === "light" ? 1.0 : 0.0;
+
         const program = new Program(gl, {
           vertex: VERT,
           fragment: FRAG,
@@ -205,6 +225,8 @@ export function PaperVeil() {
             uTop: { value: veilState.uTop },
             uBot: { value: veilState.uBot },
             uSeed: { value: veilState.seed },
+            uTime: { value: 0 },
+            uLight: { value: readLightFlag() },
             tFiber: { value: fiberTex },
           },
         });
@@ -219,35 +241,36 @@ export function PaperVeil() {
         };
         resize();
 
-        let lastTop = Number.NaN;
-        let lastBot = Number.NaN;
-        let lastSeed = Number.NaN;
+        const t0 = performance.now();
+        let rafId = 0;
 
-        const renderOnce = (force = false) => {
-          if (
-            !force &&
-            veilState.uTop === lastTop &&
-            veilState.uBot === lastBot &&
-            veilState.seed === lastSeed
-          ) {
-            return;
-          }
-          lastTop = veilState.uTop;
-          lastBot = veilState.uBot;
-          lastSeed = veilState.seed;
-          program.uniforms.uTop.value = lastTop;
-          program.uniforms.uBot.value = lastBot;
-          program.uniforms.uSeed.value = lastSeed;
+        const renderFrame = () => {
+          program.uniforms.uTop.value = veilState.uTop;
+          program.uniforms.uBot.value = veilState.uBot;
+          program.uniforms.uSeed.value = veilState.seed;
+          program.uniforms.uTime.value = (performance.now() - t0) * 0.001;
+          program.uniforms.uLight.value = readLightFlag();
           renderer.render({ scene: mesh });
         };
 
-        renderOnce(true);
+        const tickLoop = () => {
+          rafId = 0;
+          if (disposed || !veilState.active) return;
+          renderFrame();
+        };
+
+        renderFrame();
         document.getElementById("veil")?.classList.add("has-gl");
         markVeilReady();
 
         const wake = () => {
-          if (disposed || !veilState.active) return;
-          renderOnce(false);
+          if (disposed) return;
+          if (veilState.active && !rafId) {
+            rafId = requestAnimationFrame(tickLoop);
+          } else if (!veilState.active && rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
         };
 
         bindVeilWake(wake);
@@ -255,18 +278,18 @@ export function PaperVeil() {
 
         const onResize = () => {
           resize();
-          if (veilState.active) renderOnce(true);
+          wake();
         };
         window.addEventListener("resize", onResize, { passive: true });
 
         cleanupFn = () => {
+          if (rafId) cancelAnimationFrame(rafId);
           bindVeilWake(null);
           window.removeEventListener("resize", onResize);
           document.getElementById("veil")?.classList.remove("has-gl");
           host.innerHTML = "";
         };
       } catch {
-        // Solid CSS fallback remains active if WebGL is unavailable
         markVeilReady();
       }
     })();
@@ -278,34 +301,44 @@ export function PaperVeil() {
   }, []);
 
   return (
-    <div
-      id="veil"
-      className="paper-veil is-active"
-      data-veil-mode="boot"
-      data-covered="true"
-      aria-hidden="true"
-    >
-      <div className="paper-veil__fallback" />
-      <div ref={hostRef} className="paper-veil__gl" />
+    <>
+      <div
+        id="veil-recede-dim"
+        className="veil-recede-dim"
+        data-veil-dim
+        aria-hidden="true"
+      />
+      <div
+        id="veil"
+        className="paper-veil is-active"
+        data-veil-mode="boot"
+        data-covered="true"
+        aria-hidden="true"
+      >
+        <div className="paper-veil__fallback" />
+        <div ref={hostRef} className="paper-veil__gl" />
 
-      <div className="veil-boot" data-veil-boot>
-        <div className="veil-boot__mark" data-veil-out>
-          <span className="veil-boot__circle">H</span>
-          <span className="veil-boot__box">R</span>
-        </div>
+        <div className="veil-boot" data-veil-boot>
+          <div className="veil-boot__mark" data-veil-word>
+            <span className="veil-boot__circle">H</span>
+            <span className="veil-boot__box">R</span>
+          </div>
 
-        {/* Exact 2-slot odometer so only one clean number rolls into view at a time */}
-        <div className="veil-boot__odo" data-veil-out>
-          <div className="veil-boot__window">
-            <span className="veil-boot__slot veil-boot__slot--cur" data-veil-cur>
-              0
-            </span>
-            <span className="veil-boot__slot veil-boot__slot--next" data-veil-next>
-              5
+          <div className="veil-boot__travel" data-veil-travel>
+            <span className="veil-boot__count" data-veil-count>
+              <span className="veil-boot__digit">
+                <span className="veil-boot__strip" data-veil-strip>
+                  {BOOT_STEPS.map((step) => (
+                    <span key={step} className="veil-boot__cell">
+                      {step}
+                    </span>
+                  ))}
+                </span>
+              </span>
             </span>
           </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }

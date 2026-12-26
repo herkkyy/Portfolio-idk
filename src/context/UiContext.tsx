@@ -24,9 +24,10 @@ interface UiContextValue {
   setTheme: (mode: ThemeMode) => void;
   toggleTheme: () => void;
   cmdkOpen: boolean;
-  setCmdkOpen: (v: boolean) => void;
-  activeReel: { reels: MotionReel[]; index: number } | null;
-  openReel: (reels: MotionReel[], index: number) => void;
+  cmdkInstant: boolean;
+  setCmdkOpen: (v: boolean, opts?: { instant?: boolean }) => void;
+  activeReel: { reels: MotionReel[]; index: number; trigger?: HTMLElement } | null;
+  openReel: (reels: MotionReel[], index: number, trigger?: HTMLElement) => void;
   closeReel: () => void;
   activeSlide: SlidePreview | null;
   openSlide: (slide: SlidePreview) => void;
@@ -60,11 +61,19 @@ export function UiProvider({ children }: { children: ReactNode }) {
     getThemeSnapshot,
     getServerThemeSnapshot
   );
-  const [cmdkOpen, setCmdkOpen] = useState(false);
-  const [activeReel, setActiveReel] = useState<{
-    reels: MotionReel[];
-    index: number;
-  } | null>(null);
+  const [cmdkOpen, setCmdkOpenState] = useState(false);
+  const [cmdkInstant, setCmdkInstant] = useState(false);
+
+  const setCmdkOpen = useCallback(
+    (v: boolean, opts?: { instant?: boolean }) => {
+      if (v) {
+        setCmdkInstant(Boolean(opts?.instant));
+      }
+      setCmdkOpenState(v);
+    },
+    []
+  );
+  const [activeReel, setActiveReel] = useState<UiContextValue["activeReel"]>(null);
   const [activeSlide, setActiveSlide] = useState<SlidePreview | null>(null);
 
   const setTheme = useCallback((mode: ThemeMode) => {
@@ -82,8 +91,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
     setTheme(next);
   }, [setTheme]);
 
-  const openReel = useCallback((reels: MotionReel[], index: number) => {
-    setActiveReel({ reels, index });
+  const openReel = useCallback((reels: MotionReel[], index: number, trigger?: HTMLElement) => {
+    setActiveReel((current) => ({ reels, index, trigger: trigger ?? current?.trigger }));
   }, []);
 
   const closeReel = useCallback(() => setActiveReel(null), []);
@@ -96,6 +105,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
       setTheme,
       toggleTheme,
       cmdkOpen,
+      cmdkInstant,
       setCmdkOpen,
       activeReel,
       openReel,
@@ -109,6 +119,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
       setTheme,
       toggleTheme,
       cmdkOpen,
+      cmdkInstant,
+      setCmdkOpen,
       activeReel,
       openReel,
       closeReel,

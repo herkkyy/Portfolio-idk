@@ -13,6 +13,7 @@ function ReelScreeningStage({
   reels,
   index,
   dict,
+  trigger,
   openReel,
   closeReel,
 }: {
@@ -20,6 +21,7 @@ function ReelScreeningStage({
   reels: MotionReel[];
   index: number;
   dict: SiteDictionary;
+  trigger?: HTMLElement;
   openReel: (reels: MotionReel[], index: number) => void;
   closeReel: () => void;
 }) {
@@ -46,6 +48,7 @@ function ReelScreeningStage({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || document.querySelector(".cmdk-dialog")) return;
       wakeChrome();
       if (e.key === " ") {
         e.preventDefault();
@@ -73,6 +76,13 @@ function ReelScreeningStage({
       className={`cinema-dialog ${idle && playing ? "is-idle" : ""}`}
       onPointerMove={wakeChrome}
       onFocus={wakeChrome}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        // Changing reels remounts the stage while the screening room stays open.
+        if (trigger?.isConnected && !document.querySelector(".cinema-dialog, .cmdk-dialog")) {
+          trigger.focus({ preventScroll: true });
+        }
+      }}
       aria-describedby={undefined}
     >
       <Dialog.Title className="sr-only">{reel.title}</Dialog.Title>
@@ -231,6 +241,7 @@ export function CinemaModal() {
               reel={reel}
               reels={activeReel.reels}
               index={activeReel.index}
+              trigger={activeReel.trigger}
               dict={dict}
               openReel={openReel}
               closeReel={closeReel}

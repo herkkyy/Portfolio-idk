@@ -8,13 +8,13 @@ import { usePage } from "@/engine/next";
 import { prefersReducedMotion } from "@/engine/env";
 import { prefixPath } from "@/data/site";
 import type { SiteDictionary } from "@/data/types";
+import { MomentsBand } from "./MomentsBand";
+import styles from "./Home.module.css";
 
 gsap.registerPlugin(ScrollTrigger);
 
 type Pt = { x: number; y: number };
 
-// Catmull-Rom spline control points with two organic S&B 360-degree loops across a 1400x1140 canvas.
-// Number markers (0..3) designate the exact path indices where each of the 4 process milestones anchors.
 const ROUTE_DATA: ReadonlyArray<readonly [number, number] | number> = [
   [212, 0],
   [244, 66],
@@ -100,13 +100,35 @@ function catmullRomSvg(pts: Pt[]): string[] {
   return segs;
 }
 
+function buildConcentricLoopPath(w: number, h: number, discRadius: number): string {
+  const cx = w * 0.5;
+  const cy = h * 0.5;
+  const r = discRadius + (w < 760 ? 22 : 36);
+  const k = 0.55228475;
+  const f = (n: number) => n.toFixed(1);
+
+  return [
+    `M -80 ${f(cy + r * 0.84)}`,
+    `C ${f(cx * 0.34)} ${f(cy + r * 1.16)}, ${f(cx - r * 1.08)} ${f(cy + r)}, ${f(cx)} ${f(cy + r)}`,
+    `C ${f(cx - k * r)} ${f(cy + r)}, ${f(cx - r)} ${f(cy + k * r)}, ${f(cx - r)} ${f(cy)}`,
+    `C ${f(cx - r)} ${f(cy - k * r)}, ${f(cx - k * r)} ${f(cy - r)}, ${f(cx)} ${f(cy - r)}`,
+    `C ${f(cx + k * r)} ${f(cy - r)}, ${f(cx + r)} ${f(cy - k * r)}, ${f(cx + r)} ${f(cy)}`,
+    `C ${f(cx + r)} ${f(cy + k * r)}, ${f(cx + k * r)} ${f(cy + r)}, ${f(cx)} ${f(cy + r)}`,
+    `C ${f(cx + r * 1.14)} ${f(cy + r)}, ${f(cx + (w - cx) * 0.62)} ${f(cy - r * 0.6)}, ${f(w + 80)} ${f(cy - r * 0.54)}`,
+  ].join(" ");
+}
+
 export function ProcessBand({ dict }: { dict: SiteDictionary }) {
   const mapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const routeRef = useRef<SVGPathElement>(null);
   const trailRef = useRef<SVGPathElement>(null);
   const riderRef = useRef<SVGGElement>(null);
+
+  const outroStageRef = useRef<HTMLDivElement>(null);
+  const outroSvgRef = useRef<SVGSVGElement>(null);
   const outroRibbonRef = useRef<SVGPathElement>(null);
+  const outroDiscRef = useRef<HTMLAnchorElement>(null);
   const marqueeTrackRef = useRef<HTMLDivElement>(null);
   const [marqueePaused, setMarqueePaused] = useState(false);
 
@@ -116,7 +138,10 @@ export function ProcessBand({ dict }: { dict: SiteDictionary }) {
     const route = routeRef.current;
     const trail = trailRef.current;
     const rider = riderRef.current;
+    const outroStage = outroStageRef.current;
+    const outroSvg = outroSvgRef.current;
     const outroRib = outroRibbonRef.current;
+    const outroDisc = outroDiscRef.current;
     const marqueeTrack = marqueeTrackRef.current;
     if (!map || !svg || !route || !trail || !rider) return;
 
@@ -138,6 +163,7 @@ export function ProcessBand({ dict }: { dict: SiteDictionary }) {
     mm.add(
       {
         wide: "(min-width: 900px)",
+        narrow: "(max-width: 899.99px)",
         calm: "(prefers-reduced-motion: reduce)",
       },
       (ctx) => {
@@ -147,20 +173,8 @@ export function ProcessBand({ dict }: { dict: SiteDictionary }) {
         };
 
         if (!wide) {
-          // Clean lightweight mobile vertical timeline without per-frame getPointAtLength
-          steps.forEach((step) => {
-            if (calm) {
-              step.classList.add("is-reached");
-              return;
-            }
-            ScrollTrigger.create({
-              trigger: step,
-              start: "top 86%",
-              once: true,
-              onEnter: () => step.classList.add("is-reached"),
-            });
-          });
-          return;
+          steps.forEach((step) => step.classList.add("is-reached"));
+          return () => steps.forEach((step) => step.classList.remove("is-reached"));
         }
 
         let totalLen = 1;
@@ -170,11 +184,12 @@ export function ProcessBand({ dict }: { dict: SiteDictionary }) {
         const layoutMap = () => {
           const w = map.clientWidth || 1200;
           const scale = w / 1400;
+          const verticalScale = Math.max(0.79, scale);
           const scaled = rawPts.map((p) => ({
             x: p.x * scale,
-            y: p.y * scale,
+            y: p.y * verticalScale,
           }));
-          const h = Math.round(maxRawY * scale + 150);
+          const h = Math.round(maxRawY * verticalScale + 150);
           map.style.height = `${h}px`;
           svg.setAttribute("width", String(w));
           svg.setAttribute("height", String(h));
@@ -217,8 +232,13 @@ export function ProcessBand({ dict }: { dict: SiteDictionary }) {
         const setProgress = (p: number) => {
           const drawn = totalLen * p;
           trail.style.strokeDashoffset = `${totalLen - drawn}`;
-          const pt = trail.getPointAtLength(Math.max(0, Math.min(totalLen, drawn)));
-          rider.setAttribute("transform", `translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)})`);
+          const pt = trail.getPointAtLength(
+            Math.max(0, Math.min(totalLen, drawn))
+          );
+          rider.setAttribute(
+            "transform",
+            `translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)})`
+          );
 
           let reached = -1;
           for (let i = 0; i < stopLengths.length; i++) {
@@ -290,25 +310,43 @@ export function ProcessBand({ dict }: { dict: SiteDictionary }) {
 
     cleanups.push(() => mm.revert());
 
-    if (outroRib && !prefersReducedMotion()) {
-      // Full-bleed 360-degree loop ribbon wrapping around the About & contact disc
-      const rLen = outroRib.getTotalLength();
-      gsap.set(outroRib, { strokeDasharray: rLen, strokeDashoffset: rLen });
-      const ribTw = gsap.to(outroRib, {
-        strokeDashoffset: 0,
-        ease: "none",
-        scrollTrigger: {
-          trigger: outroRib.closest(".outro-band") || outroRib,
-          start: "top 85%",
+    if (outroStage && outroSvg && outroRib && outroDisc) {
+      let rLen = 1;
+      const syncOutroLoop = () => {
+        const w = Math.max(320, outroStage.clientWidth || window.innerWidth);
+        const h = Math.max(240, outroStage.clientHeight || 340);
+        const discR = outroDisc.offsetWidth * 0.5;
+        outroSvg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+        outroRib.setAttribute("d", buildConcentricLoopPath(w, h, discR));
+        rLen = outroRib.getTotalLength() || 1;
+        outroRib.style.strokeDasharray = `${rLen}`;
+      };
+
+      syncOutroLoop();
+      const roOutro = new ResizeObserver(() => syncOutroLoop());
+      roOutro.observe(outroStage);
+      cleanups.push(() => roOutro.disconnect());
+
+      if (!prefersReducedMotion()) {
+        gsap.set(outroRib, { strokeDashoffset: rLen });
+        const ribSt = ScrollTrigger.create({
+          trigger: outroStage.closest(".outro-band") || outroStage,
+          start: "top 86%",
           end: "center 52%",
-          scrub: 0.75,
+          scrub: 0.72,
           invalidateOnRefresh: true,
-        },
-      });
-      cleanups.push(() => {
-        ribTw.scrollTrigger?.kill();
-        ribTw.kill();
-      });
+          onRefresh: (self) => {
+            syncOutroLoop();
+            outroRib.style.strokeDashoffset = `${rLen * (1 - self.progress)}`;
+          },
+          onUpdate: (self) => {
+            outroRib.style.strokeDashoffset = `${rLen * (1 - self.progress)}`;
+          },
+        });
+        cleanups.push(() => ribSt.kill());
+      } else {
+        outroRib.style.strokeDashoffset = "0";
+      }
     }
 
     if (marqueeTrack && !prefersReducedMotion()) {
@@ -339,7 +377,7 @@ export function ProcessBand({ dict }: { dict: SiteDictionary }) {
 
   return (
     <>
-      <section id="process" className="band band--cobalt derweg-section">
+      <section id="process" className={`band band--cobalt derweg-section ${styles.path}`}>
         <header className="derweg-head">
           <h2 className="derweg-heading" data-split="lines">
             {dict.processHeading}
@@ -371,60 +409,67 @@ export function ProcessBand({ dict }: { dict: SiteDictionary }) {
         </div>
       </section>
 
-      <section className="outro-band" aria-label={dict.outro.ctaTop}>
-        <div className="outro-marquee-bar">
-          <div
+      <MomentsBand lang={dict.lang} />
+
+      <section className={`outro-band ${styles.outro}`} aria-label={`${dict.outro.ctaTop} ${dict.outro.ctaBottom}`}>
+        <button
+          type="button"
+          className={`outro-marquee-bar ${marqueePaused ? "is-paused" : ""}`}
+          aria-pressed={marqueePaused}
+          aria-label={
+            marqueePaused
+              ? dict.lang === "id"
+                ? "Putar kembali pita teks"
+                : "Resume marquee ticker"
+              : dict.lang === "id"
+              ? "Jeda pita teks berjalan"
+              : "Pause marquee ticker"
+          }
+          onClick={() => setMarqueePaused((v) => !v)}
+        >
+          <span
             ref={marqueeTrackRef}
-            className={`outro-marquee ${marqueePaused ? "is-paused" : ""}`}
+            className="outro-marquee"
             aria-hidden="true"
           >
-            <div className="outro-marquee__loop">
+            <span className="outro-marquee__loop">
               <span>{dict.outro.marquee}</span>
-              <span aria-hidden="true">·</span>
+              <span className="outro-marquee__star" aria-hidden="true">
+                ✦
+              </span>
               <span>{dict.outro.marquee}</span>
-              <span aria-hidden="true">·</span>
+              <span className="outro-marquee__star" aria-hidden="true">
+                ✦
+              </span>
               <span>{dict.outro.marquee}</span>
-            </div>
-          </div>
+              <span className="outro-marquee__star" aria-hidden="true">
+                ✦
+              </span>
+            </span>
+          </span>
+        </button>
 
-          <button
-            type="button"
-            className="outro-marquee__toggle"
-            aria-pressed={marqueePaused}
-            onClick={() => setMarqueePaused((p) => !p)}
-          >
-            {marqueePaused
-              ? dict.lang === "id"
-                ? "Putar teks"
-                : "Resume ticker"
-              : dict.lang === "id"
-              ? "Jeda teks"
-              : "Pause ticker"}
-          </button>
-        </div>
-
-        <div className="outro-cta-stage">
+        <div ref={outroStageRef} className="outro-cta-stage">
           <svg
+            ref={outroSvgRef}
             className="sb-ribbon sb-ribbon--outro"
-            viewBox="0 0 1440 420"
-            preserveAspectRatio="none"
+            viewBox="0 0 1440 380"
             fill="none"
             aria-hidden="true"
           >
-            <path
-              ref={outroRibbonRef}
-              d="M -100 372 C 260 410, 520 330, 565 210 C 595 112, 660 66, 720 66 C 806 66, 868 128, 868 210 C 868 294, 804 354, 720 354 C 636 354, 574 290, 580 206 C 588 104, 678 62, 812 82 C 1030 116, 1240 62, 1540 28"
-            />
+            <path ref={outroRibbonRef} />
           </svg>
 
           <div className="outro-cta-pair">
             <Link
+              ref={outroDiscRef}
               href={prefixPath(dict.lang, "/about")}
               className="outro-disc"
-              data-cursor={dict.lang === "id" ? "PROFIL" : "ABOUT"}
             >
               <span className="outro-disc__top">{dict.outro.ctaTop}</span>
-              <strong className="outro-disc__bot">{dict.outro.ctaBottom}</strong>
+              <strong className="outro-disc__bot">
+                {dict.outro.ctaBottom}
+              </strong>
             </Link>
           </div>
         </div>

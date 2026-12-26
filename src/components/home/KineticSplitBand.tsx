@@ -74,7 +74,7 @@ export function KineticSplitBand({ dict }: { dict: SiteDictionary }) {
           copy,
           { y: 26, opacity: 0.2 },
           { y: 0, opacity: 1, duration: 0.55, ease: "power2.out" },
-          0.25
+          0.72
         );
 
       cleanups.push(() => {
@@ -133,13 +133,13 @@ export function KineticSplitBand({ dict }: { dict: SiteDictionary }) {
           className="split-words"
           aria-label={`${dict.split.wordA} × ${dict.split.wordB}`}
         >
-          <span ref={wordARef} className="split-word">
+          <span ref={wordARef} className="split-word split-word--sans">
             {dict.split.wordA}
           </span>
           <span ref={crossRef} className="split-cross" aria-hidden="true">
             ×
           </span>
-          <span ref={wordBRef} className="split-word">
+          <span ref={wordBRef} className="split-word split-word--mono">
             {dict.split.wordB}
           </span>
         </div>
@@ -154,7 +154,6 @@ export function KineticSplitBand({ dict }: { dict: SiteDictionary }) {
             <Link
               href={prefixPath(dict.lang, "/record")}
               className="team-portrait-card"
-              data-cursor={dict.lang === "id" ? "REKAM" : "RECORD"}
             >
               <div className="team-portrait-card__media">
                 <Image
@@ -193,7 +192,7 @@ export function KineticSplitBand({ dict }: { dict: SiteDictionary }) {
                 {dict.principles.map((pr) => (
                   <Link
                     key={pr.num}
-                    href={prefixPath(dict.lang, pr.href)}
+                    href={pr.href.startsWith("/id/") ? pr.href : prefixPath(dict.lang, pr.href)}
                     className="team-principle-row"
                   >
                     <span className="team-principle-row__num">{pr.num}</span>

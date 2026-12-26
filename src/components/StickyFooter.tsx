@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -12,7 +12,7 @@ import type { Lang } from "@/data/types";
 
 const CodeHandsCanvas = dynamic(
   () => import("./CodeHandsCanvas").then((m) => m.CodeHandsCanvas),
-  { ssr: false }
+  { ssr: false, loading: () => <div className="sticky-foot__hands" aria-hidden="true" /> }
 );
 
 export function StickyFooter() {
@@ -22,6 +22,19 @@ export function StickyFooter() {
   const dict = getDictionary(lang);
   const { setCmdkOpen } = useUi();
   const [copied, setCopied] = useState(false);
+
+  const footer = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = footer.current!;
+    const measure = () => el.toggleAttribute("data-fits", el.offsetHeight <= innerHeight);
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
 
   const handleCopy = async () => {
     try {
@@ -34,19 +47,20 @@ export function StickyFooter() {
   };
 
   return (
-    <footer className="sticky-foot">
+    <footer ref={footer} className="sticky-foot">
       <div className="sticky-foot__inner">
         <div className="sticky-foot__top">
           <div className="sticky-foot__cta">
-            <p className="sticky-foot__prompt">{dict.footer.prompt}</p>
+            <p className="sticky-foot__prompt">
+              {lang === "id" ? "HUBUNGI SAYA" : "WRITE ME"}
+            </p>
             <button
               type="button"
               onClick={handleCopy}
               className="sticky-foot__email"
-              data-cursor={lang === "id" ? "SALIN" : "COPY"}
             >
-              <span>{SITE_META.email}</span>
-              <span className="sticky-foot__copy-chip">
+              <span className="sticky-foot__email-addr">{SITE_META.email}</span>
+              <span className="sticky-foot__copy-chip" aria-live="polite">
                 {copied ? dict.footer.copied : dict.footer.copyHint}
               </span>
             </button>
@@ -54,67 +68,86 @@ export function StickyFooter() {
 
           <button
             type="button"
-            onClick={() => scrollToTarget(0)}
-            className="btn-fill btn-fill--inv"
-            data-fill
+            onClick={() => {
+              document.getElementById("main")?.focus({ preventScroll: true });
+              scrollToTarget(0);
+            }}
+            className="sticky-foot__top-btn"
           >
-            <span className="btn-fill__bg" aria-hidden="true" />
             <span>{dict.footer.backTop}</span>
+            <span aria-hidden="true">↑</span>
           </button>
         </div>
 
         <CodeHandsCanvas />
 
-        <div className="sticky-foot__cols">
+        <div className="sticky-foot__meta-bar">
           <div className="sticky-foot__col">
             <span className="sticky-foot__head">{dict.footer.colIndex}</span>
-            <Link href={prefixPath(lang, "/work")}>{dict.nav.work}</Link>
-            <Link href={prefixPath(lang, "/work/careercode")}>{dict.nav.pitch}</Link>
-            <Link href={prefixPath(lang, "/motionlab")}>{dict.nav.motionlab}</Link>
-            <Link href={prefixPath(lang, "/record")}>{dict.nav.ledger}</Link>
-            <Link href={prefixPath(lang, "/about")}>{dict.nav.about}</Link>
+            <div className="sticky-foot__links">
+              <Link href={prefixPath(lang, "/")}>{dict.nav.home}</Link>
+              <Link href={prefixPath(lang, "/work")}>{dict.nav.work}</Link>
+              <Link href={prefixPath(lang, "/motionlab")}>
+                {dict.nav.motionlab}
+              </Link>
+              <Link href={prefixPath(lang, "/record")}>{dict.nav.ledger}</Link>
+              <Link href={prefixPath(lang, "/about")}>{dict.nav.about}</Link>
+            </div>
           </div>
 
           <div className="sticky-foot__col">
             <span className="sticky-foot__head">{dict.footer.colVerify}</span>
-            <a href={SITE_META.github} target="_blank" rel="noopener noreferrer">
-              GitHub · herkkyy
-            </a>
-            <a href={SITE_META.linkedin} target="_blank" rel="noopener noreferrer">
-              LinkedIn · rizkyanandaherly
-            </a>
-            <a href={SITE_META.instagram} target="_blank" rel="noopener noreferrer">
-              Instagram · rizkyanly
-            </a>
+            <div className="sticky-foot__links">
+              <a
+                href={SITE_META.github}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                GitHub <span aria-hidden="true">↗</span>
+              </a>
+              <a
+                href={SITE_META.linkedin}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                LinkedIn <span aria-hidden="true">↗</span>
+              </a>
+              <a
+                href={SITE_META.instagram}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Instagram <span aria-hidden="true">↗</span>
+              </a>
+            </div>
           </div>
 
           <div className="sticky-foot__col">
             <span className="sticky-foot__head">{dict.footer.colDirect}</span>
-            <a
-              href={SITE_META.cvUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-no-transition
-            >
-              {dict.footer.cvPlaceholderLabel}
-            </a>
-            <button
-              type="button"
-              className="sticky-foot__cmdk"
-              onClick={() => setCmdkOpen(true)}
-            >
-              {dict.nav.cmdk} (⌘K)
-            </button>
+            <div className="sticky-foot__links">
+              <a
+                href={SITE_META.cvUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-no-transition
+              >
+                {dict.footer.cvPlaceholderLabel}
+              </a>
+              <button
+                type="button"
+                className="sticky-foot__cmdk"
+                onClick={() => setCmdkOpen(true)}
+              >
+                {dict.nav.cmdk} (⌘K)
+              </button>
+            </div>
           </div>
+
+          <p className="sticky-foot__copy">© 2026 {SITE_META.name}</p>
         </div>
 
         <div className="sticky-foot__wordmark">
           <FluidWordmark text={SITE_META.wordmark} variant="footer" />
-        </div>
-
-        <div className="sticky-foot__bar">
-          <span>© 2026 {SITE_META.name}</span>
-          <span>{dict.footer.colophon}</span>
         </div>
       </div>
     </footer>

@@ -1,525 +1,256 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { FluidWordmark } from "@/components/FluidWordmark";
-import { useUi } from "@/context/UiContext";
-import { prefersReducedMotion } from "@/engine/env";
+import { scrollToTarget } from "@/engine";
+import { onVeilReveal } from "@/engine/veil";
+import { isTouch } from "@/engine/env";
 import { usePage } from "@/engine/next";
-import { prefixPath, SITE_META } from "@/data/site";
+import { SITE_META } from "@/data/site";
 import type { SiteDictionary } from "@/data/types";
+import styles from "./Home.module.css";
 
 gsap.registerPlugin(ScrollTrigger);
 
+function announceBuild(progress: number) {
+  window.dispatchEvent(new CustomEvent("rh:hero-progress", { detail: { progress } }));
+}
+
 export function HeroBand({ dict }: { dict: SiteDictionary }) {
-  const { setCmdkOpen } = useUi();
   const sectionRef = useRef<HTMLElement>(null);
-  const frameRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
-  const sizeBadgeRef = useRef<HTMLSpanElement>(null);
-  const cursorARef = useRef<HTMLDivElement>(null);
-  const cursorBRef = useRef<HTMLDivElement>(null);
-  const sayARef = useRef<HTMLSpanElement>(null);
-  const sayBRef = useRef<HTMLSpanElement>(null);
+  const statementRef = useRef<HTMLParagraphElement>(null);
   const underlineRef = useRef<SVGPathElement>(null);
-  const swatchRef = useRef<HTMLSpanElement>(null);
 
-  const [interactiveReady, setInteractiveReady] = useState(() =>
-    typeof window !== "undefined" ? prefersReducedMotion() : false
-  );
-  const [activeSwatch, setActiveSwatch] = useState<
-    "ink" | "cobalt" | "vermilion"
-  >("vermilion");
+  useLayoutEffect(() => {
+    const section = sectionRef.current!;
+    const box = boxRef.current!;
+    const statement = statementRef.current!;
+    const path = underlineRef.current!;
+    const mark = box.querySelector<HTMLElement>(".fluid-wordmark")!;
+    const size = box.querySelector<HTMLElement>(".build-size-badge")!;
+    const ruler = section.querySelector<HTMLElement>(".hero-gap-ruler")!;
+    const gapText = ruler.querySelector<HTMLElement>(".hero-gap-ruler__pill")!;
+    const frame = section.querySelector<HTMLElement>(".hero-intro-frame")!;
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const clock = { progress: 0 };
+    const scale = { value: 1 };
+    let timeline: gsap.core.Timeline | undefined;
+    let settled = false;
+    let disposed = false;
+    let drag: { id: number; x: number; y: number; distance: number } | null = null;
 
-  const updateSizeReadout = useCallback((scaleVal: number) => {
-    const badge = sizeBadgeRef.current;
-    const box = boxRef.current;
-    if (!badge) return;
-    const basePx = box ? Math.round((box.offsetHeight || 152) * 0.82) : 140;
-    const livePx = Math.max(48, Math.round(basePx * scaleVal));
-    badge.textContent = `Mona Sans · ${livePx} px`;
-  }, []);
-
-  useEffect(() => {
-    const frame = frameRef.current;
-    const box = boxRef.current;
-    const curA = cursorARef.current;
-    const curB = cursorBRef.current;
-    const sayA = sayARef.current;
-    const sayB = sayBRef.current;
-    const uPath = underlineRef.current;
-    if (!frame || !box || !uPath) return;
-
-    const uLen = uPath.getTotalLength();
-
-    if (prefersReducedMotion()) {
-      gsap.set(box, { scale: 1 });
-      gsap.set(uPath, { strokeDasharray: uLen, strokeDashoffset: 0 });
-      updateSizeReadout(1);
-      return;
-    }
-
-    const scaleProxy = { s: 0.56 };
-    gsap.set(box, { scale: scaleProxy.s, transformOrigin: "50% 50%" });
-    gsap.set(uPath, { strokeDasharray: uLen, strokeDashoffset: uLen });
-    updateSizeReadout(scaleProxy.s);
-
-    if (curA && curB) {
-      gsap.set(curA, {
-        xPercent: 0,
-        yPercent: 0,
-        left: "16%",
-        top: "74%",
-        autoAlpha: 0,
+    const measure = () => {
+      const fontSize = Number(mark.dataset.fontSize);
+      size.textContent = fontSize
+        ? `Bricolage · ${Math.round(fontSize * scale.value)} px`
+        : `${Math.round(mark.offsetWidth * scale.value)} × ${Math.round(mark.offsetHeight * scale.value)}`;
+      if (settled) return;
+      const gap = Math.round(statement.getBoundingClientRect().top - box.getBoundingClientRect().bottom);
+      ruler.style.height = `${Math.max(0, gap)}px`;
+      ruler.hidden = gap < 24;
+      gapText.textContent = gap > 0 ? `${gap} px` : "";
+    };
+    const paintScale = () => {
+      gsap.set(box, { scale: scale.value });
+      measure();
+    };
+    const settle = () => {
+      if (settled) return;
+      settled = true;
+      timeline?.kill();
+      section.dataset.building = "false";
+      section.dataset.ready = "true";
+      box.classList.remove("is-selected");
+      box.classList.toggle("is-interactive", !motion.matches);
+      gsap.set([box, frame, statement, mark, ruler, path], {
+        clearProps: "transform,opacity,clipPath,filter,strokeDasharray,strokeDashoffset",
       });
-      gsap.set(curB, {
-        xPercent: 0,
-        yPercent: 0,
-        left: "82%",
-        top: "24%",
-        autoAlpha: 0,
+      scale.value = 1;
+      measure();
+      announceBuild(1);
+    };
+    const enter = () => {
+      if (disposed || settled) return;
+      if (motion.matches || scrollY > 1) return settle();
+      section.dataset.building = "true";
+      box.classList.add("is-selected");
+      const length = path.getTotalLength();
+      timeline = gsap.timeline({
+        onUpdate: () => announceBuild(clock.progress),
+        onComplete: settle,
       });
-    }
+      timeline
+        .to(clock, { progress: 1, duration: 1, ease: "none" }, 0)
+        .fromTo(frame, { clipPath: "inset(0 100% 100% 0)" }, {
+          clipPath: "inset(0% 0% 0% 0%)", duration: 0.19, ease: "power2.inOut",
+        }, 0)
+        .fromTo(box, { opacity: 0 }, { opacity: 1, duration: 0.13 }, 0.10)
+        .fromTo(statement, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.13 }, 0.19)
+        .to(scale, { value: 1, duration: 0.35, ease: "power3.inOut", onUpdate: paintScale }, 0.30)
+        .fromTo(mark, { filter: "grayscale(1)" }, { filter: "grayscale(0)", duration: 0.13 }, 0.55)
+        .fromTo(ruler, { opacity: 0 }, { opacity: 1, duration: 0.07 }, 0.63)
+        .fromTo(path, { strokeDasharray: length, strokeDashoffset: length }, {
+          strokeDashoffset: 0, duration: 0.27, ease: "power2.inOut",
+        }, 0.64)
+        .to([frame, ruler], { opacity: 0, duration: 0.09 }, 0.91)
+        .duration(2.45);
+    };
 
-    let played = false;
-    let buildTl: gsap.core.Timeline | null = null;
-
-    const runLiveBuild = () => {
-      if (played) return;
-      played = true;
-
-      buildTl = gsap.timeline({
-        onComplete: () => {
-          setInteractiveReady(true);
-        },
-      });
-
-      if (curA && sayA) {
-        sayA.textContent = dict.hero.ghostSayType;
-        buildTl
-          .to(curA, { autoAlpha: 1, duration: 0.22, ease: "power2.out" }, 0)
-          .to(
-            curA,
-            {
-              left: "76%",
-              top: "68%",
-              duration: 0.48,
-              ease: "power3.inOut",
-            },
-            0.06
-          );
-      }
-
-      buildTl.to(
-        scaleProxy,
-        {
-          s: 1,
-          duration: 1.05,
-          ease: "expo.out",
-          onUpdate: () => {
-            gsap.set(box, { scale: scaleProxy.s });
-            updateSizeReadout(scaleProxy.s);
-          },
-        },
-        0.38
-      );
-
-      if (curA) {
-        buildTl.to(
-          curA,
-          {
-            left: "86%",
-            top: "78%",
-            duration: 1.05,
-            ease: "expo.out",
-          },
-          0.38
+    const cancelDrag = () => {
+      drag = null;
+      gsap.killTweensOf(scale);
+      box.classList.remove("is-dragging", "is-selected");
+      scale.value = 1;
+      paintScale();
+    };
+    const onPreference = () => {
+      settle();
+      cancelDrag();
+      box.classList.toggle("is-interactive", !motion.matches);
+      gsap.killTweensOf(path);
+      gsap.set(path, { strokeDashoffset: 0 });
+    };
+    const onDown = (event: PointerEvent) => {
+      if (event.button !== 0 || !event.isPrimary || motion.matches) return;
+      const handle = (event.target as Element).closest("[data-handle]");
+      settle();
+      if (!handle) return;
+      event.preventDefault();
+      gsap.killTweensOf(scale);
+      const rect = box.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + rect.height / 2;
+      drag = {
+        id: event.pointerId, x, y,
+        distance: Math.max(40, Math.hypot(event.clientX - x, event.clientY - y)) / scale.value,
+      };
+      box.setPointerCapture(event.pointerId);
+      box.classList.add("is-selected", "is-dragging");
+    };
+    const onMove = (event: PointerEvent) => {
+      if (!settled || motion.matches) return;
+      if (drag && event.pointerId === drag.id) {
+        const distance = Math.hypot(event.clientX - drag.x, event.clientY - drag.y);
+        scale.value = gsap.utils.clamp(0.54, 1.15, distance / drag.distance);
+        paintScale();
+      } else if (event.pointerType !== "touch" && !isTouch()) {
+        const { top, bottom, left, right } = box.getBoundingClientRect();
+        box.classList.toggle("is-selected",
+          event.clientX >= left - 40 && event.clientX <= right + 40 &&
+          event.clientY >= top - 40 && event.clientY <= bottom + 40
         );
       }
-
-      if (curB && sayB) {
-        sayB.textContent = dict.hero.ghostSayColor;
-        buildTl
-          .to(curB, { autoAlpha: 1, duration: 0.22, ease: "power2.out" }, 0.62)
-          .to(
-            curB,
-            {
-              left: "79%",
-              top: "14%",
-              duration: 0.42,
-              ease: "power2.inOut",
-              onComplete: () => {
-                swatchRef.current?.classList.add("is-pulsed");
-              },
-            },
-            0.68
-          )
-          .to(
-            curB,
-            {
-              left: "48%",
-              top: "89%",
-              duration: 0.46,
-              ease: "power2.inOut",
-            },
-            1.12
-          );
-      }
-
-      buildTl.to(
-        uPath,
-        {
-          strokeDashoffset: 0,
-          duration: 0.72,
-          ease: "power2.inOut",
-        },
-        1.48
-      );
-
-      if (curA && sayA) {
-        buildTl
-          .add(() => {
-            sayA.textContent = dict.hero.ghostSayDrag;
-          }, 1.55)
-          .to(
-            curA,
-            {
-              left: "88%",
-              top: "22%",
-              autoAlpha: 0,
-              duration: 0.55,
-              ease: "power2.inOut",
-            },
-            2.35
-          );
-      }
-
-      if (curB && sayB) {
-        buildTl
-          .add(() => {
-            sayB.textContent = dict.hero.ghostSayDone;
-          }, 1.95)
-          .to(
-            curB,
-            {
-              left: "64%",
-              top: "92%",
-              autoAlpha: 0,
-              duration: 0.5,
-              ease: "power2.inOut",
-            },
-            2.45
-          );
-      }
     };
-
-    const veilActive = document
-      .getElementById("veil")
-      ?.classList.contains("is-active");
-    if (document.documentElement.classList.contains("is-loaded") && !veilActive) {
-      const t = setTimeout(runLiveBuild, 80);
-      return () => {
-        clearTimeout(t);
-        buildTl?.kill();
-      };
-    }
-
-    window.addEventListener("rh:veil-reveal", runLiveBuild, { once: true });
-    const fallback = setTimeout(runLiveBuild, 3400);
-
-    return () => {
-      clearTimeout(fallback);
-      window.removeEventListener("rh:veil-reveal", runLiveBuild);
-      buildTl?.kill();
-    };
-  }, [
-    dict.hero.ghostSayColor,
-    dict.hero.ghostSayDone,
-    dict.hero.ghostSayDrag,
-    dict.hero.ghostSayType,
-    updateSizeReadout,
-  ]);
-
-  useEffect(() => {
-    const box = boxRef.current;
-    if (!box || !interactiveReady || prefersReducedMotion()) return;
-
-    let dragging = false;
-    let startDist = 1;
-    let center = { x: 0, y: 0 };
-    const proxy = { s: 1 };
-
-    const onDown = (e: PointerEvent) => {
-      const handle = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(
-        "[data-handle]"
-      );
-      if (!handle) return;
-      e.preventDefault();
-      gsap.killTweensOf(proxy);
-      const r = box.getBoundingClientRect();
-      center = { x: r.left + r.width * 0.5, y: r.top + r.height * 0.5 };
-      startDist = Math.max(
-        40,
-        Math.hypot(e.clientX - center.x, e.clientY - center.y)
-      );
-      dragging = true;
-      box.classList.add("is-dragging");
-    };
-
-    const onMove = (e: PointerEvent) => {
-      if (!dragging) return;
-      const dist = Math.hypot(e.clientX - center.x, e.clientY - center.y);
-      const nextScale = Math.max(0.54, Math.min(1.24, dist / startDist));
-      proxy.s = nextScale;
-      gsap.set(box, { scale: nextScale });
-      updateSizeReadout(nextScale);
-    };
-
     const onUp = () => {
-      if (!dragging) return;
-      dragging = false;
+      if (!drag) return;
+      drag = null;
       box.classList.remove("is-dragging");
-      gsap.to(proxy, {
-        s: 1,
-        duration: 0.78,
-        ease: "elastic.out(1, 0.5)",
-        onUpdate: () => {
-          gsap.set(box, { scale: proxy.s });
-          updateSizeReadout(proxy.s);
-        },
+      window.dispatchEvent(new CustomEvent("rh:hero-handle-snap"));
+      gsap.to(scale, { value: 1, duration: 1.1, ease: "elastic.out(1, 0.45)", onUpdate: paintScale });
+    };
+    const redraw = () => {
+      if (!settled || motion.matches) return;
+      const length = path.getTotalLength();
+      gsap.fromTo(path, { strokeDasharray: length, strokeDashoffset: length }, {
+        strokeDashoffset: 0, duration: 0.62, ease: "power2.out", overwrite: true,
       });
     };
-
-    box.addEventListener("pointerdown", onDown);
+    const onScroll = () => {
+      if (scrollY > 1) settle();
+    };
+    const resize = new ResizeObserver(measure);
+    resize.observe(mark);
+    resize.observe(statement);
+    resize.observe(section);
+    const fontObserver = new MutationObserver(measure);
+    fontObserver.observe(mark, { attributes: true, attributeFilter: ["data-font-size"] });
+    if (motion.matches) settle();
+    else {
+      scale.value = 0.56;
+      paintScale();
+      gsap.set([box, statement], { opacity: 0 });
+    }
+    const unbind = onVeilReveal(() => { void document.fonts.ready.then(enter); });
+    motion.addEventListener("change", onPreference);
+    section.addEventListener("pointerdown", onDown);
+    statement.addEventListener("pointerenter", redraw);
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
-
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("wheel", settle, { passive: true, once: true });
     return () => {
-      box.removeEventListener("pointerdown", onDown);
+      disposed = true;
+      timeline?.kill();
+      gsap.killTweensOf([scale, path]);
+      unbind();
+      resize.disconnect();
+      fontObserver.disconnect();
+      motion.removeEventListener("change", onPreference);
+      section.removeEventListener("pointerdown", onDown);
+      statement.removeEventListener("pointerenter", redraw);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
-    };
-  }, [interactiveReady, updateSizeReadout]);
-
-  const setupScrollExit = useCallback(() => {
-    const sec = sectionRef.current;
-    const frame = frameRef.current;
-    if (!sec || !frame || prefersReducedMotion()) return;
-
-    const tween = gsap.to(frame, {
-      yPercent: -6,
-      ease: "none",
-      scrollTrigger: {
-        trigger: sec,
-        start: "top top",
-        end: "bottom top",
-        scrub: 0.35,
-      },
-    });
-    return () => {
-      tween.scrollTrigger?.kill();
-      tween.kill();
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("wheel", settle);
     };
   }, []);
 
-  usePage(setupScrollExit);
-
-  const strokeHex =
-    activeSwatch === "cobalt"
-      ? "#2541ff"
-      : activeSwatch === "ink"
-      ? "currentColor"
-      : "#ff5b2e";
+  usePage(useCallback(() => {
+    const media = gsap.matchMedia();
+    media.add("(prefers-reduced-motion: no-preference)", () => {
+      const section = sectionRef.current!;
+      gsap.timeline({
+        scrollTrigger: { trigger: section, start: "top top", end: "bottom top", scrub: true },
+      })
+        .to(section.querySelector(".build-stage"), { opacity: 0, yPercent: -6, ease: "none" }, 0)
+        .to(section.querySelector(".hero-bottom"), { yPercent: -65, ease: "none" }, 0);
+    });
+    return () => media.revert();
+  }, []));
 
   return (
-    <section
-      id="top"
-      ref={sectionRef}
-      className="hero-section"
-      data-swatch={activeSwatch}
-    >
-      <div ref={frameRef} className="build-frame">
-        <div className="build-frame__bar">
-          <div className="build-frame__meta">
-            <span className="build-frame__dot" aria-hidden="true" />
-            <span>{dict.hero.fullName}</span>
-            <span className="build-frame__sep" aria-hidden="true">
-              ·
-            </span>
-            <span className="build-frame__uni">{dict.hero.universityLine}</span>
-          </div>
-
-          <div className="build-frame__tools">
-            <div
-              className="build-palette"
-              role="group"
-              aria-label="Accent swatch"
-            >
-              <button
-                type="button"
-                className={`build-swatch build-swatch--ink ${
-                  activeSwatch === "ink" ? "is-selected" : ""
-                }`}
-                aria-label="Ink accent"
-                aria-pressed={activeSwatch === "ink"}
-                onClick={() => setActiveSwatch("ink")}
-              />
-              <button
-                type="button"
-                className={`build-swatch build-swatch--cobalt ${
-                  activeSwatch === "cobalt" ? "is-selected" : ""
-                }`}
-                aria-label="Cobalt accent"
-                aria-pressed={activeSwatch === "cobalt"}
-                onClick={() => setActiveSwatch("cobalt")}
-              />
-              <button
-                type="button"
-                className={`build-swatch build-swatch--vermilion ${
-                  activeSwatch === "vermilion" ? "is-selected" : ""
-                }`}
-                aria-label="Vermilion accent"
-                aria-pressed={activeSwatch === "vermilion"}
-                onClick={() => setActiveSwatch("vermilion")}
-              >
-                <span
-                  ref={swatchRef}
-                  className="build-swatch__ring"
-                  aria-hidden="true"
-                />
-              </button>
-            </div>
-
-            <span
-              ref={sizeBadgeRef}
-              className="build-size-badge"
-              aria-live="off"
-            >
-              Mona Sans · 140 px
-            </span>
-          </div>
+    <section id="top" ref={sectionRef} className={`hero-section ${styles.hero}`}
+      data-ghosts-stay="true" data-building="false">
+      <div className="hero-canvas">
+        <div className="hero-intro-frame" aria-hidden="true">
+          <span className="hero-intro-frame__tag"># Hero</span>
         </div>
-
         <div className="build-stage">
-          <div
-            ref={boxRef}
-            className={`build-box ${interactiveReady ? "is-interactive" : ""}`}
-          >
-            <span
-              className="build-handle build-handle--nw"
-              data-handle="nw"
-              aria-hidden="true"
-            />
-            <span
-              className="build-handle build-handle--ne"
-              data-handle="ne"
-              aria-hidden="true"
-            />
-            <span
-              className="build-handle build-handle--sw"
-              data-handle="sw"
-              aria-hidden="true"
-            />
-            <span
-              className="build-handle build-handle--se"
-              data-handle="se"
-              aria-hidden="true"
-            />
-
-            <FluidWordmark
-              text={SITE_META.wordmark}
-              variant="hero"
-              srText={`${dict.hero.fullName}, ${dict.hero.roleLine}`}
-            />
-          </div>
-
-          <div
-            ref={cursorARef}
-            className="ghost-cursor ghost-cursor--a"
-            aria-hidden="true"
-          >
-            <svg width="16" height="16" viewBox="0 0 20 20" fill="none">
-              <path
-                d="M3 2.5L16.5 9.2L10.2 11.1L7.8 17.2L3 2.5Z"
-                fill="#2541ff"
-                stroke="#f5f5f3"
-                strokeWidth="1.4"
-              />
-            </svg>
-            <span ref={sayARef} className="ghost-cursor__pill">
-              {dict.hero.ghostSayType}
-            </span>
-          </div>
-
-          <div
-            ref={cursorBRef}
-            className="ghost-cursor ghost-cursor--b"
-            aria-hidden="true"
-          >
-            <svg width="16" height="16" viewBox="0 0 20 20" fill="none">
-              <path
-                d="M3 2.5L16.5 9.2L10.2 11.1L7.8 17.2L3 2.5Z"
-                fill="#ff5b2e"
-                stroke="#f5f5f3"
-                strokeWidth="1.4"
-              />
-            </svg>
-            <span
-              ref={sayBRef}
-              className="ghost-cursor__pill ghost-cursor__pill--warm"
-            >
-              {dict.hero.ghostSayColor}
-            </span>
+          <div ref={boxRef} className="build-box">
+            {["nw", "ne", "sw", "se"].map((corner) => (
+              <span key={corner} className={`build-handle build-handle--${corner}`}
+                data-handle={corner} aria-hidden="true" />
+            ))}
+            <FluidWordmark text={SITE_META.wordmark} variant="hero"
+              srText={`${dict.hero.fullName}, ${dict.hero.roleLine}`} />
+            <span className="build-size-badge" aria-hidden="true" />
           </div>
         </div>
-
         <div className="hero-bottom">
-          <p className="hero-statement">
-            {dict.hero.statement}{" "}
+          <div className="hero-gap-ruler" aria-hidden="true">
+            <span className="hero-gap-ruler__line" />
+            <span className="hero-gap-ruler__pill" />
+          </div>
+          <p ref={statementRef} className="hero-statement">
+            <span className="hero-statement__lead">{dict.hero.statement}</span>{" "}
             <span className="hero-accent">
               {dict.hero.accentPhrase}
-              <svg
-                className="hero-underline"
-                viewBox="0 0 220 14"
-                fill="none"
-                preserveAspectRatio="none"
-                aria-hidden="true"
-              >
-                <path
-                  ref={underlineRef}
-                  d="M3 10.5C56 4.2 148 2.8 217 8.4"
-                  stroke={strokeHex}
-                  strokeWidth="3.2"
-                  strokeLinecap="round"
-                />
+              <svg className="hero-underline" viewBox="0 0 300 22" fill="none"
+                preserveAspectRatio="none" aria-hidden="true">
+                <path ref={underlineRef} d="M4 12C70 6 120 19 180 19S265 8 296 12"
+                  stroke="#ff5b2e" strokeWidth="7" strokeLinecap="round" />
               </svg>
             </span>
           </p>
-
-          <div className="hero-ctas">
-            <Link
-              href={prefixPath(dict.lang, "/work")}
-              className="btn-fill"
-              data-fill
-            >
-              <span className="btn-fill__bg" aria-hidden="true" />
-              <span>{dict.hero.primaryCta}</span>
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => setCmdkOpen(true)}
-              className="btn-fill btn-fill--ghost"
-              data-fill
-            >
-              <span className="btn-fill__bg" aria-hidden="true" />
-              <span>{dict.hero.secondaryCta} (⌘K)</span>
-            </button>
-          </div>
+          <button type="button" className="hero-scroll-cue" onClick={() => scrollToTarget("#decide")}>
+            <span>{dict.hero.scrollHint}</span>
+            <span className="hero-scroll-cue__arrow" aria-hidden="true">↓</span>
+          </button>
         </div>
       </div>
     </section>

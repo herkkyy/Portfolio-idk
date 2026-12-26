@@ -106,7 +106,7 @@ export function WmsErdDiagram({
         <svg viewBox="0 0 1310 445" className="erd-svg" role="img" aria-label={title}>
           <defs>
             <marker id="erd-dot" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="6" markerHeight="6">
-              <circle cx="4" cy="4" r="3" fill="#2541ff" />
+              <circle cx="4" cy="4" r="3" fill="#3a1fff" />
             </marker>
           </defs>
 
@@ -119,7 +119,7 @@ export function WmsErdDiagram({
                 key={idx}
                 d={d}
                 fill="none"
-                stroke={active ? "#2541ff" : "rgba(243,240,231,0.12)"}
+                stroke={active ? "#3a1fff" : "rgba(243,240,231,0.12)"}
                 strokeWidth={active ? 1.5 : 1}
                 strokeDasharray={active ? undefined : "4 4"}
                 markerEnd={active ? "url(#erd-dot)" : undefined}
@@ -142,7 +142,7 @@ export function WmsErdDiagram({
                 <rect
                   width="210"
                   height="26"
-                  fill={active && domain !== "all" ? "#2541ff" : "#1f2026"}
+                  fill={active && domain !== "all" ? "#3a1fff" : "#1f2026"}
                 />
                 <text
                   x="10"

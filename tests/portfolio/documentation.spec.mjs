@@ -16,6 +16,17 @@ for (const [lang, options] of [["en", { width: 1440, height: 774 }], ["id", phon
       await fits(page);
       assert.equal(await page.locator(paper).count(), 1);
       assert.equal(await page.locator("[data-frozen-rack][inert]").count(), 1);
+      assert.equal(await page.locator(".sticky-foot, [data-sheet-edge]").count(), 0);
+      assert.equal(await page.locator(".dossier-pager a").count(), 2);
+      for (const chapter of await page.locator(".dossier-chapter").all()) {
+        assert.ok(await chapter.locator(".dossier-chapter__body").count() >= 2);
+        for (const link of await chapter.locator("a[href^='/']:not([href$='.pdf'])").all()) {
+          assert.equal((await link.getAttribute("href")).startsWith("/id/"), lang === "id");
+        }
+      }
+      if (slug === "cci") {
+        assert.equal(await page.locator(`a[href="https://github.com/zoeeyy21/CMS-PelitaBahagia"]`).count(), 2);
+      }
       const photos = page.locator("[data-dossier-photo]");
       const toc = page.locator(".dossier-toc__link").filter({ hasText: /Documentation|Dokumentasi/ });
       assert.equal(await photos.count(), counts[slug]);
@@ -29,6 +40,11 @@ for (const [lang, options] of [["en", { width: 1440, height: 774 }], ["id", phon
           assert.ok(alt && (await photo.getAttribute("aria-label")));
           await photo.scrollIntoViewIfNeeded();
           await photo.locator("img").evaluate((img) => img.decode());
+          const preview = await photo.boundingBox();
+          assert.ok(Math.abs(preview.width / preview.height - 16 / 9) < 0.01, id);
+          assert.ok(Math.abs(preview.width - (await photos.first().boundingBox()).width) < 1, id);
+          await photo.evaluate((el) => el.scrollIntoView({ block: "center" }));
+          await shot(page, "preview-" + id + "-" + lang);
           const y = await page.evaluate(() => scrollY);
           if (options.touch) await photo.tap();
           else await photo.press("Enter");
@@ -37,8 +53,16 @@ for (const [lang, options] of [["en", { width: 1440, height: 774 }], ["id", phon
           const img = viewer.locator("img");
           await img.evaluate((img) => img.decode());
           assert.equal(await img.getAttribute("alt"), alt);
+          assert.ok(await img.evaluate((el) => Math.abs(el.width / el.height - el.naturalWidth / el.naturalHeight) < 0.015));
           if (id === await photos.first().getAttribute("data-dossier-photo")) {
             await shot(page, "documentation-" + slug + "-" + lang);
+            if (counts[slug] > 1) {
+              await page.keyboard.press("ArrowRight");
+              const next = await photos.nth(1).getAttribute("data-dossier-photo");
+              await page.locator('[data-photo-viewer="' + next + '"]').waitFor();
+              await page.locator("[data-photo-viewer] button").first().click();
+              await viewer.waitFor();
+            }
           }
           await page.keyboard.press("Escape");
           await viewer.waitFor({ state: "detached" });
@@ -49,7 +73,15 @@ for (const [lang, options] of [["en", { width: 1440, height: 774 }], ["id", phon
       } else {
         assert.ok(await page.locator("#sec-evidence a, #sec-links a").count());
       }
-      await page.keyboard.press("Escape");
+      await page.keyboard.press("End");
+      await page.waitForFunction(() => document.querySelector(".dossier-mobile-toc__pct")?.textContent === "100%");
+      await page.mouse.wheel(0, 600);
+      const last = page.locator(".dossier-rail .dossier-toc__link").last();
+      assert.equal(await last.getAttribute("aria-current"), "location");
+      assert.equal(await page.locator(".dossier-rail .dossier-toc-ring__bar").getAttribute("stroke-dashoffset"), "0");
+      const pager = await page.locator(".dossier-pager").boundingBox();
+      assert.ok(pager.y > 0 && pager.y + pager.height <= options.height + 1);
+      await page.locator(".dossier-close-square:visible").click();
       await waitFocus(page, selected);
       assert.equal(current(page), shelf);
       assert.equal(await page.locator(".sticky-foot").count(), 0);

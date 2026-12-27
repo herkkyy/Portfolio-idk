@@ -1,16 +1,14 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import Link from "next/link";
-import Image from "next/image";
 import { usePathname } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useUi } from "@/context/UiContext";
-import { getHobbyPhotos } from "@/data/hobby";
-import { getDictionary, prefixPath } from "@/data/site";
+import { getDictionary, SITE_META } from "@/data/site";
 import type { Lang } from "@/data/types";
 import { prefersReducedMotion, startScroll, stopScroll } from "@/engine";
-import { Postcard, Activity, Vinyl } from "./DeskObjects";
+import { Postcard, Vinyl, useSpotify } from "./DeskObjects";
+import { Activity } from "./Activity";
 import { AboutLetter, type Panel } from "./AboutLetter";
 import styles from "./AboutDesk.module.css";
 
@@ -56,21 +54,21 @@ export function AboutDesk({ lang }: { lang: Lang }) {
   const { cmdkOpen } = useUi();
   const [active, setActive] = useState<Item | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
-  const [green, setGreen] = useState(false);
-  const [track, setTrack] = useState(0);
   const desk = useRef<HTMLElement>(null);
+  const spotify = useSpotify(desk, active === "vinyl", album);
   const sheet = useRef<HTMLDivElement>(null);
   const front = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
   const lastItem = useRef<Item>("postcard");
   const lastPanel = useRef<Panel | null>(null);
+  const flight = useRef<Animation | null>(null);
+  const shade = useRef<Animation | null>(null);
   const id = lang === "id";
   const labels = {
     postcard: id ? "Kartu pos Rizky" : "Rizky’s postcard",
     activity: id ? "Aktivitas" : "Activity",
-    vinyl: id ? "Vinil MotionLab" : "MotionLab vinyl",
+    vinyl: id ? "Vinil Spotify" : "Spotify vinyl",
   };
-  const prints = getHobbyPhotos(lang);
   if (album && active) {
     setActive(null);
     setPanel(null);
@@ -91,31 +89,35 @@ export function AboutDesk({ lang }: { lang: Lang }) {
   }, [panel]);
 
   const slot = () => desk.current?.querySelector<HTMLElement>(`[data-slot="${lastItem.current}"]`);
-  const open = (item: Item, detail: Panel | null = null) => {
+  const open = (item: Item) => {
     lastItem.current = item;
     const anchor = slot();
     if (!active && anchor) anchor.style.height = `${anchor.offsetHeight}px`;
     setActive(item);
-    setPanel(detail);
   };
-  const selectPanel = (name: Panel) => open("postcard", name);
   const move = (exiting: boolean) => {
     const card = front.current;
     const anchor = slot();
     if (!card || !anchor || prefersReducedMotion()) return;
+    if (exiting && flight.current?.playState === "running") {
+      flight.current.reverse();
+      shade.current?.reverse();
+      return flight.current;
+    }
     const rect = anchor.getBoundingClientRect();
     const current = card.getBoundingClientRect();
     const x = rect.left + rect.width / 2 - (current.left + current.width / 2);
     const y = rect.top + rect.height / 2 - (current.top + current.height / 2);
     const angle = getComputedStyle(anchor).getPropertyValue("--angle");
-    const transform = `translate(${x}px, ${y}px) rotate(${angle}) scale(${rect.width / current.width})`;
+    const transform = `translate(${x}px, ${y}px) rotate(${angle}) scale(${rect.width / current.width}, ${rect.height / current.height})`;
     const options = {
-      duration: exiting ? 700 : 800,
-      easing: "cubic-bezier(.18,.84,.21,1)",
-      fill: "forwards" as const,
+      duration: exiting ? 580 : 750,
+      easing: "cubic-bezier(.21,.8,.27,1)",
+      fill: exiting ? "forwards" as const : "none" as const,
     };
-    backdrop.current?.animate({ opacity: exiting ? [1, 0] : [0, 1] }, options);
-    return card.animate(exiting ? { transform } : { transform: [transform, "none"] }, options);
+    shade.current = backdrop.current?.animate({ opacity: exiting ? [1, 0] : [0, 1] }, options) ?? null;
+    flight.current = card.animate(exiting ? { transform } : { transform: [transform, "none"] }, options);
+    return flight.current;
   };
   const close = () => {
     if (cmdkOpen || !front.current) return;
@@ -133,39 +135,32 @@ export function AboutDesk({ lang }: { lang: Lang }) {
     }
     if (front.current.dataset.exiting) return;
     front.current.dataset.exiting = "true";
+    desk.current?.removeAttribute("data-focused");
     const animation = move(true);
     if (animation) animation.onfinish = () => setActive(null);
     else setActive(null);
   };
   const pieces: Record<Item, ReactNode> = {
-    postcard: <Postcard lang={lang} open={selectPanel} />,
-    activity: <Activity lang={lang} focused={active === "activity"} green={green}
-      toggle={() => setGreen(!green)} />,
-    vinyl: <Vinyl lang={lang} focused={active === "vinyl"} track={track} select={setTrack} />,
+    postcard: <Postcard lang={lang} open={setPanel} />,
+    activity: <Activity lang={lang} focused={active === "activity"} />,
+    vinyl: <Vinyl lang={lang} spotify={spotify} />,
   };
 
   return (
     <section data-desk ref={desk} className={styles.desk} data-focused={active || undefined}
+      data-covered={album || cmdkOpen || undefined}
       aria-label={getDictionary(lang).aboutPage.title}>
+      <h1 className="sr-only">{SITE_META.name}</h1>
       {(["postcard", "activity", "vinyl"] as const).map((item) => (
         <div key={item} data-slot={item} className={styles.slot}>
           {active !== item && (
             <div data-object={item} className={styles.piece}>
               <ObjectTrigger label={labels[item]} select={() => open(item)} />
-              {pieces[item]}
+              <div inert>{pieces[item]}</div>
             </div>
           )}
         </div>
       ))}
-      <Link id="hobby-trigger" className={styles.prints} data-no-transition
-        href={prefixPath(lang, "/about/hobby")} scroll={false}>
-        {[2, 1, 3].map((index) => {
-          const photo = prints[index];
-          return <Image key={photo.id} src={photo.thumb} alt="" width={photo.width} height={photo.height}
-            unoptimized loading="eager" style={{ objectPosition: photo.focus }} />;
-        })}
-        <span>{id ? "Hobi" : "Hobby"}</span>
-      </Link>
       <Dialog.Root open={!!active} onOpenChange={(value) => { if (!value) close(); }}>
         {active && <Dialog.Portal>
           <Dialog.Overlay ref={backdrop} className={styles.backdrop} data-lenis-prevent />
@@ -173,7 +168,8 @@ export function AboutDesk({ lang }: { lang: Lang }) {
             onOpenAutoFocus={(event) => {
               event.preventDefault();
               move(false);
-              (sheet.current || front.current)?.focus({ preventScroll: true });
+              front.current?.querySelector<HTMLElement>('[data-open-panel="letter"], [data-activity-toggle], [data-spotify-link]')
+                ?.focus({ preventScroll: true });
             }}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
@@ -185,7 +181,14 @@ export function AboutDesk({ lang }: { lang: Lang }) {
             onEscapeKeyDown={(event) => { event.preventDefault(); close(); }}
             onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
             <Dialog.Title className="sr-only">{labels[active]}</Dialog.Title>
-            <div ref={front} className={styles.piece} data-object={active} tabIndex={-1} inert={!!panel}>
+            <div ref={front} className={styles.piece} data-object={active} tabIndex={-1} inert={!!panel}
+              onClickCapture={(event) => {
+                if (front.current?.dataset.exiting || (event.detail > 0 && Number(flight.current?.currentTime) < 180
+                  && flight.current?.playState === "running")) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                }
+              }}>
               {pieces[active]}
             </div>
             <button type="button" className={styles.close} data-close-object inert={!!panel}

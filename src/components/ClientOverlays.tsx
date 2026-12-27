@@ -20,11 +20,9 @@ const CinemaModal = dynamic(
 
 function ShellBody({ children }: { children: ReactNode }) {
   const pathname = usePathname() || "/";
-  const isStageRoute =
-    pathname === "/work" ||
-    pathname === "/id/work" ||
-    pathname === "/record" ||
-    pathname === "/id/record";
+  const route = pathname.replace(/^\/id(?=\/)/, "");
+  const isStageRoute = route === "/work" || route === "/record";
+  const showFooter = !isStageRoute && !route.startsWith("/record/");
 
   return (
     <>
@@ -32,16 +30,16 @@ function ShellBody({ children }: { children: ReactNode }) {
       <PaperVeil />
       <DossierFlightLayer />
       <AssistantCursors />
-      <div className={`page-sheet ${isStageRoute ? "page-sheet--wheel" : ""}`}>
+      <div className={`page-sheet${isStageRoute ? " page-sheet--wheel" : ""}`} data-footer={showFooter}>
         <div className="paper-clip-box" aria-hidden="true">
           <PaperRippleCanvas />
         </div>
         <main id="main" tabIndex={-1} className="page-main">
           {children}
         </main>
-        {!isStageRoute && <span data-sheet-edge aria-hidden="true" />}
+        {showFooter && <span data-sheet-edge aria-hidden="true" />}
       </div>
-      {!isStageRoute ? <StickyFooter /> : null}
+      {showFooter && <StickyFooter />}
       <CommandPalette />
       <CinemaModal />
       <Motion />

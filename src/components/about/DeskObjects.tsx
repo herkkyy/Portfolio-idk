@@ -1,9 +1,10 @@
 import Image from "next/image";
-import { useRef, type CSSProperties } from "react";
+import { useEffect, useId, useState, type RefObject } from "react";
+import spotifyMark from "simple-icons/icons/spotify.svg";
 import { BrandIcon } from "@/components/BrandIcon";
 import { getDictionary, SITE_META } from "@/data/site";
 import type { Lang } from "@/data/types";
-import { prefersReducedMotion } from "@/engine/env";
+import { VinylDeck } from "./VinylDeck";
 import type { Panel } from "./AboutLetter";
 import styles from "./DeskObjects.module.css";
 
@@ -40,27 +41,41 @@ function Contacts({ lang }: { lang: Lang }) {
 
 export function Postcard({ lang, open }: { lang: Lang; open: (panel: Panel) => void }) {
   const id = lang === "id";
-  const bio = getDictionary(lang).aboutPage;
+  const metal = useId();
   const experience = id ? "Pengalaman" : "Experience";
   const awards = id ? "Pencapaian" : "Awards";
   return (
     <div className={styles.card}>
       <div className={styles.stamp}>
-        <Image src={SITE_META.portrait} alt={SITE_META.name} width={720} height={900}
-          sizes="(max-width: 760px) 25vw, 190px" loading="eager" fetchPriority="high" />
-        <span>INDONESIA</span>
+        <Image src={SITE_META.portrait} alt="" width={1200} height={1600}
+          sizes="(max-width: 540px) 42vw, 270px" loading="eager" fetchPriority="high" />
+        <span>{SITE_META.name}</span>
       </div>
       <svg className={styles.mark} viewBox="0 0 210 90" fill="none" stroke="currentColor" aria-hidden="true">
         <circle cx="45" cy="45" r="41" strokeWidth="2.5" />
         <circle cx="45" cy="45" r="37" strokeWidth="1" />
-        <path d="M11 35h68M11 55h68M97 29q13 -8 26 0t26 0t26 0t26 0M97 45q13 -8 26 0t26 0t26 0t26 0M97 61q13 -8 26 0t26 0t26 0t26 0" strokeWidth="1.8" />
+        <path d="M9 35h72M9 55h72M81 25q13 -8 26 0t26 0t26 0t26 0t20 0M86 38q13 -8 26 0t26 0t26 0t26 0t15 0M86 51q13 -8 26 0t26 0t26 0t26 0t15 0M81 64q13 -8 26 0t26 0t26 0t26 0t20 0" strokeWidth="1.8" />
         <g textAnchor="middle" fill="currentColor" stroke="none" fontWeight="700">
           <text x="45" y="49" fontSize="12">BANDUNG</text>
-          <text x="45" y="29" fontSize="10">ID</text>
+          <text x="45" y="29" fontSize="9">INDONESIA</text>
           <text x="45" y="68" fontSize="9">JAWA BARAT</text>
         </g>
       </svg>
-      <span aria-hidden="true" className={styles.clip} />
+      <svg aria-hidden="true" className={styles.clip} viewBox="0 0 40 126" fill="none">
+        <defs>
+          <linearGradient id={metal} x2="0.12" y2=".33" spreadMethod="reflect">
+            <stop stopColor="#5a5754"/><stop offset=".28" stopColor="#fafafa"/>
+            <stop offset=".44" stopColor="#c9c8c6"/><stop offset=".8" stopColor="#8f8a83"/>
+            <stop offset="1" stopColor="#e1e1dc"/>
+          </linearGradient>
+          <path id={metal + "-wire"} d="M36 20 C36 0 5 -4 5 20 V105 C5 125 30 125 30 105 V36 C30 22 13 22 13 36 V93" />
+        </defs>
+        <g strokeLinecap="round">
+          <use href={"#" + metal + "-wire"} stroke="#5f5b56" strokeWidth="5.2" />
+          <use href={"#" + metal + "-wire"} stroke={`url(#${metal})`} strokeWidth="3.7" />
+          <use href={"#" + metal + "-wire"} transform="translate(-.9 0)" stroke="#fff9" strokeWidth=".9" />
+        </g>
+      </svg>
       <div className={styles.tools}>
         <button type="button" data-open-panel="experience" aria-haspopup="dialog" onClick={() => open("experience")}
           aria-label={experience} title={experience}>
@@ -76,105 +91,95 @@ export function Postcard({ lang, open }: { lang: Lang; open: (panel: Panel) => v
           </svg>
         </button>
       </div>
-      <div className={styles.identity}>
-        <h1>{SITE_META.name}</h1>
-        <div>
-          <Image src="/media/about/telkom.webp" width={512} height={625} unoptimized alt="" />
-          <p>{bio.educationDegree}<br />{bio.educationSchool}, Bandung</p>
-        </div>
-      </div>
+      <Contacts lang={lang} />
       <div className={styles.actions}>
-        <Contacts lang={lang} />
         <button data-open-panel="letter" type="button" className={styles.letter}
-          aria-haspopup="dialog" onClick={() => open("letter")}>{id ? "Tentang saya" : "About me"}</button>
+          aria-haspopup="dialog" onClick={() => open("letter")}>
+          <svg viewBox="0 0 20 16" fill="none" stroke="currentColor" strokeWidth="1.55" aria-hidden="true">
+            <rect x="1" y="1" width="18" height="14" rx="1.5" /><path d="m2 3 8 6 8-6" />
+          </svg>
+          {id ? "Tentang saya" : "About me"}
+        </button>
+        <span>Bandung, ID</span>
       </div>
     </div>
   );
 }
 
-// Month 0 is July 2025. Only include documented periods through December 2026.
-const appointments = [
-  ["SRE", [[0, 4]]],
-  ["Produktifkuy", [[0, 5]]],
-  ["MotionLab", [[4, 7], [9, 9], [14, 17]]],
-  ["CCI", [[6, 17]]],
-  ["DASPRO", [[7, 10]]],
-  ["EISD", [[14, 17]]],
-] as const;
+const spotifyProfile = "https://open.spotify.com/user/31ijqr5vpsguucd246mtirwspacu";
+type Spotify = { status: "playing" | "recent"; track: { title: string; artist: string; url: string } }
+  | { status: "loading" | "unavailable"; track?: undefined };
 
-export function Activity({ lang, focused, green, toggle }: {
-  lang: Lang; focused: boolean; green: boolean; toggle: () => void;
-}) {
+export function useSpotify(desk: RefObject<HTMLElement | null>, focused: boolean, hidden: boolean) {
+  const [music, setMusic] = useState<Spotify>({ status: "loading" });
+  useEffect(() => {
+    const slot = desk.current?.querySelector('[data-slot="vinyl"]');
+    if (!slot || hidden) return;
+    let inView = false;
+    let timer: number;
+    let request: AbortController | undefined;
+    const update = async () => {
+      window.clearTimeout(timer);
+      request?.abort();
+      if ((!inView && !focused) || document.hidden) return;
+      const controller = new AbortController();
+      request = controller;
+      let delay = 30_000;
+      try {
+        const response = await fetch("/api/spotify", { signal: controller.signal });
+        delay = Math.max(delay, Number(response.headers.get("Retry-After")) * 1000 || 0);
+        const data = response.ok ? await response.json() : null;
+        if (!controller.signal.aborted) {
+          setMusic(data?.track && (data.status === "playing" || data.status === "recent")
+            ? data : { status: "unavailable" });
+        }
+      } catch {
+        if (!controller.signal.aborted) setMusic({ status: "unavailable" });
+      }
+      if (!controller.signal.aborted) timer = window.setTimeout(update, delay);
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      update();
+    });
+    observer.observe(slot);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      document.removeEventListener("visibilitychange", update);
+      observer.disconnect();
+      window.clearTimeout(timer);
+      request?.abort();
+    };
+  }, [desk, focused, hidden]);
+  return music;
+}
+
+export function Vinyl({ lang, spotify }: { lang: Lang; spotify: Spotify }) {
   const id = lang === "id";
-  const label = id ? "Grafik hijau" : "Green chart";
+  const label = {
+    playing: id ? "Sedang diputar" : "Now playing",
+    recent: id ? "Terakhir diputar" : "Last played",
+    unavailable: id ? "Status tak tersedia" : "Status unavailable",
+    loading: id ? "Memuat status…" : "Checking status…",
+  }[spotify.status];
+  const { track } = spotify;
   return (
-    <div className={styles.activity} data-green={green}>
-      <div className={styles.chartTop}>
-        <strong>{id ? "Aktivitas" : "Activity"}</strong>
-        {focused ? (
-          <button data-activity-toggle type="button" aria-pressed={green} aria-label={label}
-            title={label} onClick={toggle}><span /></button>
-        ) : <span />}
-      </div>
-      <p>{id ? "Jul 2025 – Des 2026" : "Jul 2025 – Dec 2026"}</p>
-      <div className={styles.chart}>
-        {appointments.map(([name, periods], row) => (
-          <div key={name}>
-            <span>{name}</span>
-            {Array.from({ length: 18 }, (_, month) => {
-              const active = periods.some(([start, end]) => month >= start && month <= end);
-              const label = new Date(2025, month + 6, 1).toLocaleDateString(id ? "id-ID" : "en-US",
-                { year: "numeric", month: "short" });
-              return <i key={month} data-month={month} data-active={active}
-                style={{ "--delay": `${(17 - month + row) * 15}ms` } as CSSProperties}
-                title={active ? `${name} · ${label}` : undefined}>
-                {active && <span className="sr-only">{label} </span>}
-              </i>;
-            })}
-          </div>
-        ))}
-      </div>
-      <footer>{id ? "Periode kegiatan per bulan" : "Appointments by month"}</footer>
-    </div>
-  );
-}
-
-export function Vinyl({ lang, focused, track, select }: {
-  lang: Lang; focused: boolean; track: number; select: (index: number) => void;
-}) {
-  const deck = useRef<HTMLDivElement>(null);
-  const reels = getDictionary(lang).motionlab.reels.filter((item) => item.reelUrl);
-  const reel = reels[track];
-  const change = (offset: number) => select((track + offset + reels.length) % reels.length);
-  return (
-    <div ref={deck} className={styles.vinyl} data-track={track}
-      onPointerMove={(event) => {
-        if (!focused || event.pointerType === "touch" || prefersReducedMotion()) return;
-        const { left, top, width, height } = event.currentTarget.parentElement!.getBoundingClientRect();
-        const x = (event.clientX - left) / width - 0.5;
-        const y = (event.clientY - top) / height - 0.5;
-        deck.current!.style.transform = `perspective(1100px) rotateX(${-y * 14}deg) rotateY(${x * 14}deg)`;
-      }}
-      onPointerLeave={() => { deck.current!.style.removeProperty("transform"); }}>
+    <div className={styles.vinyl} data-spotify={spotify.status}>
       <div className={styles.platter}>
-        <div className={styles.record}>
-          <Image src={reel.poster} alt="" width={180} height={180} sizes="130px" />
-        </div>
-        <div className={styles.arm}><i /></div>
+        <VinylDeck playing={spotify.status === "playing"} />
       </div>
-      <div className={styles.info}>
-        <span>MotionLab · {reel.duration}</span>
-        <strong>{reel.title}</strong>
-        {focused && <div className={styles.transport}>
-          <button type="button" onClick={() => change(-1)}
-            aria-label={lang === "id" ? "Reel sebelumnya" : "Previous reel"}>‹</button>
-          <a href={reel.reelUrl} data-vinyl-reel target="_blank" rel="noopener noreferrer">
-            {lang === "id" ? "Lihat Reel" : "View Reel"}
-          </a>
-          <button type="button" onClick={() => change(1)}
-            aria-label={lang === "id" ? "Reel berikutnya" : "Next reel"}>›</button>
-        </div>}
-      </div>
+      <a className={styles.info} target="_blank" rel="noopener noreferrer" data-no-transition
+        href={track?.url ?? spotifyProfile} data-spotify-link>
+        <Image src={spotifyMark} width={32} height={32} alt="" unoptimized />
+        <span aria-live="polite">
+          <span>Spotify · {label}</span>
+          <strong>{track ? track.title : (id ? "Profil Spotify" : "Spotify profile")}</strong>
+          {track && <span>{track.artist}</span>}
+        </span>
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <path d="M4 16 16 4M5 4h11v11" />
+        </svg>
+      </a>
     </div>
   );
 }

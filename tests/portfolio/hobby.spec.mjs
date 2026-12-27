@@ -44,6 +44,14 @@ for (const [lang, options] of [["en", { width: 1440, height: 774 }], ["id", phon
   scenario("Hobby fan, viewer and browser history " + lang, options, async (page) => {
     await ready(page, path);
     await scroll(page, trigger);
+    assert.equal(await page.locator(trigger + " img").count(), 7);
+    assert.equal(await page.locator("[data-desk] " + trigger).count(), 0);
+    assert.ok(await page.locator(trigger).evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+        ?.getAttribute("data-photo-id") === "golf-swing";
+    }));
+    await shot(page, "hobby-pile-" + lang);
     const desk = await page.locator("[data-desk]").elementHandle();
     const initial = await historyLength(page);
     const before = await media(page);
@@ -63,6 +71,7 @@ for (const [lang, options] of [["en", { width: 1440, height: 774 }], ["id", phon
     await fits(page);
     assert.equal(await page.locator("[data-desk]").count(), 1);
     assert.equal(await page.locator("[data-hobby-photo]").count(), 7);
+    assert.match(await page.locator(gallery + " [aria-live]").innerText(), /4 \/ 7/);
     assert.ok(await page.locator(gallery).evaluate((el) => el.contains(document.activeElement)));
     assert.equal(await historyLength(page), initial + 1);
     await page.mouse.wheel(0, 450);
@@ -75,11 +84,29 @@ for (const [lang, options] of [["en", { width: 1440, height: 774 }], ["id", phon
     await page.locator(".cmdk-dialog").waitFor({ state: "detached" });
     assert.equal(current(page), album);
     if (options.touch) {
-      await press("[data-hobby-next]");
+      const active = await page.locator(card(3)).boundingBox();
+      await page.touchscreen.tap(Math.round(active.x + active.width + 24), Math.round(active.y + active.height / 2));
+      await page.locator(card(4) + '[data-position="0"]').waitFor();
+      assert.equal(await page.locator(full).count(), 0);
     } else {
-      for (const index of [0, 3, 6]) {
-        await page.locator(card(index)).hover();
+      for (let index = 0; index < 7; index++) {
+        const button = page.locator(card(index));
+        const edge = await button.evaluate((el) => {
+          const { top, left, width, height } = el.getBoundingClientRect();
+          const y = top + height / 2;
+          const exposed = [];
+          for (let x = left; x < left + width; x += 2) {
+            if (el.contains(document.elementFromPoint(x, y))) exposed.push(x);
+          }
+          return { x: exposed[Math.floor(exposed.length / 2)], y };
+        });
+        assert.ok(edge.x, "Photo " + index + " must be exposed");
+        await page.mouse.move(edge.x, edge.y);
         await page.waitForTimeout(350);
+        assert.equal(await button.getAttribute("data-current"), "true");
+        const photo = await button.locator("img").boundingBox();
+        const title = await page.locator(gallery + " h2").boundingBox();
+        assert.ok(photo.y >= title.y + title.height, "Photo must clear title");
         await shot(page, "hover-" + index);
       }
       await page.locator(card(3)).focus();
@@ -113,6 +140,11 @@ for (const [lang, options] of [["en", { width: 1440, height: 774 }], ["id", phon
   });
 
   scenario("Hobby direct link, reload and all seven photos " + lang, { ...options, reduce: true }, async (page) => {
+    let requests = 0;
+    await page.route("**/api/spotify", (route) => {
+      requests++;
+      return route.fulfill({ json: { status: "unavailable" } });
+    });
     await ready(page, album);
     await page.locator(gallery).waitFor();
     await page.reload();
@@ -133,6 +165,7 @@ for (const [lang, options] of [["en", { width: 1440, height: 774 }], ["id", phon
       await waitFocus(page, card(index));
     }
     assert.equal(seen.size, 7);
+    assert.equal(requests, 0, "Hidden desk must not poll Spotify");
     await page.locator(close).click();
     await deskReturned(page, path);
     assert.equal(await historyLength(page), initial);

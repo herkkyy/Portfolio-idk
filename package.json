@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "spotify:connect": "node scripts/spotify.mjs",
+    "spotify:disconnect": "node scripts/spotify.mjs --disconnect"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.1",

@@ -29,9 +29,6 @@ export interface DossierChapter {
   period: string;
   status?: "executed" | "learning" | "planned";
   statusLabel?: string;
-  body: string;
-  routeHref?: string;
-  routeLabel?: string;
 }
 
 export interface DossierMediaItem {
@@ -69,7 +66,6 @@ export interface ExperienceDossierBook {
   period: string;
   scopeBadge: string;
   tldr: string;
-  guardrailNote?: string;
   skills: BrandKey[];
   chapters: DossierChapter[];
   projectMedia: DossierMediaItem[];
@@ -95,7 +91,6 @@ export interface DossierUiLabels {
   dragHint: string;
   tocHeading: string;
   tldrLabel: string;
-  guardrailHeading: string;
   artifactsHeading: string;
   linksHeading: string;
   closeReader: string;
@@ -127,10 +122,9 @@ export function getDossierUiLabels(lang: Lang): DossierUiLabels {
       nextBook: "Buku berikutnya",
       dragHint: "Geser / gulir horizontal · klik buku untuk membaca",
       tocHeading: "DAFTAR ISI",
-      tldrLabel: "RINGKASAN EKSEKUTIF",
-      guardrailHeading: "BATAS RUANG LINGKUP & KEJUJURAN DATA",
+      tldrLabel: "Ringkasan",
       artifactsHeading: "Bukti proyek",
-      linksHeading: "TAUTAN & BUKTI PUBLIK",
+      linksHeading: "Kredit dan tautan",
       closeReader: "Tutup buku (ESC)",
       signoffWord: "Tertanda,",
       signoffRole: "Rizky Ananda Herly · S1 Sistem Informasi, Telkom University",
@@ -160,9 +154,8 @@ export function getDossierUiLabels(lang: Lang): DossierUiLabels {
     dragHint: "Drag or use arrows · click volume to open",
     tocHeading: "TABLE OF CONTENTS",
     tldrLabel: "TL;DR",
-    guardrailHeading: "SCOPE BOUNDARY & ATTRIBUTION GUARDRAIL",
     artifactsHeading: "Project evidence",
-    linksHeading: "PUBLIC PROOF & LINKS",
+    linksHeading: "Credits and links",
     closeReader: "Close book (ESC)",
     signoffWord: "Sincerely,",
     signoffRole: "Rizky Ananda Herly · S1 Information Systems, Telkom University",
@@ -183,12 +176,8 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
   const sreOrg = L.orgGroups.find((g) => g.id === "sre")!;
   const pkWork = L.workItems.find((w) => w.id === "produktifkuy")!;
 
-  const normalizeRoute = (href?: string) => {
-    if (!href) return undefined;
-    if (href === "#motionlab") return prefixPath(lang, "/motionlab");
-    if (href.startsWith("/id/")) return isId ? href : href.replace(/^\/id/, "");
-    return prefixPath(lang, href);
-  };
+  const pelitaRepo = dict.projects.find((project) => project.slug === "pelita-bahagia")!
+    .links.find((link) => link.kind === "repo")!;
 
   const makeMeta = (
     slug: DossierSlug,
@@ -220,8 +209,9 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
       role: motionOrg.headlineRole,
       period: motionOrg.periodSummary,
       scopeBadge: isId ? "5 tahap kronologis" : "5 chronological stages",
-      tldr: motionOrg.hook,
-      guardrailNote: motionOrg.separationNote,
+      tldr: isId
+        ? "Aku mulai belajar Digital Business di MotionLab lewat kelompok belajar. Beberapa bulan kemudian, tim kami menjuarai MotionHack 5.0 dengan ObatIn. Sekarang aku juga membuat video untuk rekrutmen asisten lab."
+        : "I joined a MotionLab study group to learn Digital Business. A few months later, our team won MotionHack 5.0 with ObatIn. I now also make videos for the lab’s recruitment campaigns.",
       skills: ["capcut", "remotion", "claude", "figma", "jira", "slack"],
       chapters: motionOrg.records.map((rec, idx) => ({
         id: `motionlab-ch-${idx + 1}`,
@@ -230,9 +220,6 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
         period: rec.period,
         status: rec.status,
         statusLabel: rec.statusLabel,
-        body: rec.detail,
-        routeHref: normalizeRoute(rec.anchorHref),
-        routeLabel: rec.anchorLabel,
       })),
       projectMedia: [
         {
@@ -263,7 +250,7 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
         },
         {
           id: "ml-obatin",
-          title: "ObatIn · MotionHack 5.0 (1st Place)",
+          title: isId ? "ObatIn · MotionHack 5.0 (Juara 1)" : "ObatIn · MotionHack 5.0 (1st Place)",
           caption: dict.projects[0].cardLine,
           poster: "/media/work/obatin.jpg",
           href: prefixPath(lang, "/work/obatin"),
@@ -316,30 +303,26 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
       role: eisdWork.role,
       period: eisdWork.period,
       scopeBadge: eisdWork.scopeBadge,
-      tldr: eisdWork.hook,
+      tldr: isId
+        ? "Di praktikum pengembangan aplikasi web EISD, aku mendampingi mahasiswa saat menulis dan meninjau kode. Aku juga menyusun modul tentang cara bekerja di satu repositori dan memeriksa permintaan HTTP."
+        : "At EISD, I help students write and review code in the web development lab. I also write teaching modules on sharing a repository and handling HTTP requests.",
       skills: eisdWork.skills,
       chapters: [
         {
           id: "eisd-web-ch-1",
           num: "01",
-          title: isId
-            ? "Pendampingan Sesi Praktikum & Evaluasi Kode"
-            : "Practicum Mentoring & Code Review Sessions",
+          title: isId ? "Meninjau kode di kelas" : "Code review in the lab",
           period: eisdWork.period,
           status: "executed",
           statusLabel: isId ? "Aktif berjalan" : "Active appointment",
-          body: eisdWork.bullets[0],
         },
         {
           id: "eisd-web-ch-2",
           num: "02",
-          title: isId
-            ? "Penyusunan Modul Git, Kolaborasi Tim & Middleware"
-            : "Git Branching, Collaboration & HTTP Middleware Curriculum",
+          title: isId ? "Modul Git dan middleware HTTP" : "Git and HTTP middleware modules",
           period: eisdWork.period,
           status: "executed",
           statusLabel: isId ? "Modul tersusun" : "Authored modules",
-          body: eisdWork.bullets[1],
         },
       ],
       projectMedia: [
@@ -385,9 +368,10 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
       org: eisdHrd.org,
       role: eisdHrd.headlineRole,
       period: eisdHrd.periodSummary,
-      scopeBadge: isId ? "Terlaksana vs Rencana dipisah" : "Executed vs Planned separated",
-      tldr: eisdHrd.hook,
-      guardrailNote: eisdHrd.separationNote,
+      scopeBadge: isId ? "Koordinasi anggota" : "Member coordination",
+      tldr: isId
+        ? "Sejak September 2026, aku membantu anggota Divisi Enabler EISD mengoordinasikan pekerjaan dan memantau tugas yang masih terbuka. Kunjungan perusahaan masih dalam rencana."
+        : "Since September 2026, I’ve helped members of EISD’s Enabler Division coordinate their work and keep track of open tasks. Our company visit is still at the planning stage.",
       skills: ["jira", "slack"],
       chapters: eisdHrd.records.map((rec, idx) => ({
         id: `eisd-hrd-ch-${idx + 1}`,
@@ -396,7 +380,6 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
         period: rec.period,
         status: rec.status,
         statusLabel: rec.statusLabel,
-        body: rec.detail,
       })),
       projectMedia: [],
       links: [
@@ -424,30 +407,26 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
       role: dasproWork.role,
       period: dasproWork.period,
       scopeBadge: dasproWork.scopeBadge,
-      tldr: dasproWork.hook,
+      tldr: isId
+        ? "Selama satu semester di DASPRO aku mengajar SQL di empat kelas praktikum, salah satunya dalam bahasa Inggris. Tiap minggu aku menilai pekerjaan setiap mahasiswa dan memberi masukan untuk latihan berikutnya."
+        : "I taught SQL to four lab classes at DASPRO, including one in English. Each week I graded every student’s work and gave them individual feedback for the next exercise.",
       skills: dasproWork.skills,
       chapters: [
         {
           id: "daspro-ch-1",
           num: "01",
-          title: isId
-            ? "Pengajaran SQL Lintas 4 Kelas (Termasuk 1 Kelas Internasional)"
-            : "Relational SQL Instruction Across 4 Classes (Incl. 1 International Class)",
+          title: isId ? "Empat kelas, dua bahasa" : "Four classes in two languages",
           period: dasproWork.period,
           status: "executed",
           statusLabel: isId ? "4 kelas tuntas" : "4 classes delivered",
-          body: dasproWork.bullets[0],
         },
         {
           id: "daspro-ch-2",
           num: "02",
-          title: isId
-            ? "DDL/DML, Multi-Table Join, Subquery, Stored Procedure & Trigger"
-            : "DDL/DML, Multi-Table Joins, Subqueries, Stored Procedures & Triggers",
+          title: isId ? "Menilai latihan SQL setiap minggu" : "Weekly feedback on SQL exercises",
           period: dasproWork.period,
           status: "executed",
           statusLabel: isId ? "Evaluasi mingguan" : "Weekly lab grading",
-          body: dasproWork.bullets[1],
         },
       ],
       projectMedia: [
@@ -488,7 +467,9 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
       role: cciOrg.headlineRole,
       period: cciOrg.periodSummary,
       scopeBadge: isId ? "Mitra Eksternal · Backend" : "External Partner · Backend",
-      tldr: cciOrg.hook,
+      tldr: isId
+        ? "Tim CCI membuat CMS agar pengurus Yayasan Pelita Bahagia Anak Nusantara bisa memperbarui situs sendiri. Aku menangani backend, termasuk API untuk konten dan prototipe pembayaran donasi."
+        : "Our CCI team built a CMS so staff at Yayasan Pelita Bahagia Anak Nusantara could update their own site. I worked on the backend, including the content API and a prototype for online donations.",
       skills: ["laravel", "php", "mysql", "livewire", "git", "github"],
       chapters: cciOrg.records.map((rec, idx) => ({
         id: `cci-ch-${idx + 1}`,
@@ -497,9 +478,6 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
         period: rec.period,
         status: rec.status,
         statusLabel: rec.statusLabel,
-        body: rec.detail,
-        routeHref: normalizeRoute(rec.anchorHref),
-        routeLabel: rec.anchorLabel,
       })),
       projectMedia: [
         {
@@ -520,9 +498,9 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
           href: prefixPath(lang, "/work/pelita-bahagia"),
         },
         {
-          label: "GitHub · Website Yayasan Pelita Bahagia Anak Nusantara",
-          meta: "Public repository",
-          href: "https://github.com/herkkyy/Website-Yayasan-Pelita-Bahagia-Anak-Nusantara",
+          label: isId ? "Repositori tim CMS Pelita Bahagia" : "CMS Pelita Bahagia team repository",
+          meta: "GitHub · zoeeyy21/CMS-PelitaBahagia",
+          href: pelitaRepo.href,
           external: true,
         },
       ],
@@ -542,9 +520,10 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
       org: sreOrg.org,
       role: sreOrg.headlineRole,
       period: sreOrg.periodSummary,
-      scopeBadge: isId ? "Terverifikasi TAK · 3 peran" : "TAK-verified · 3 appointments",
-      tldr: sreOrg.hook,
-      guardrailNote: sreOrg.separationNote,
+      scopeBadge: isId ? "Staf bidang dan panitia" : "Division staff and committee work",
+      tldr: isId
+        ? "Di SRE Telkom University, aku menjadi staf bidang dan menghubungi calon sponsor untuk SREssay. Di dua kegiatan lapangan, aku mendampingi peserta sekaligus mendokumentasikan acara."
+        : "I joined the division staff at SRE Telkom University and contacted potential sponsors for SREssay. At two field events, I coordinated participants and documented the activities.",
       skills: ["slack"],
       chapters: sreOrg.records.map((rec, idx) => ({
         id: `sre-ch-${idx + 1}`,
@@ -553,7 +532,6 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
         period: rec.period,
         status: rec.status,
         statusLabel: rec.statusLabel,
-        body: rec.detail,
       })),
       projectMedia: [],
       links: [
@@ -581,42 +559,31 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
       role: pkWork.role,
       period: pkWork.period,
       scopeBadge: pkWork.scopeBadge,
-      tldr: pkWork.hook,
-      guardrailNote: pkWork.guardrailNote,
+      tldr: isId
+        ? "Dari Juli sampai Desember 2025, aku membantu tim Produktifkuy menjalankan sedikitnya tiga webinar atau lokakarya setiap bulan. Tiap siklus diikuti 100 peserta aktif atau lebih."
+        : "From July to December 2025, I helped the Produktifkuy team run at least three webinars or workshops each month. Each program cycle drew 100 or more active participants.",
       skills: pkWork.skills,
       chapters: [
         {
           id: "pk-ch-1",
           num: "01",
-          title: isId
-            ? "Perencanaan Program, Jadwal Eksekusi & Laporan Pertanggungjawaban (LPJ)"
-            : "Program Planning, Execution Timelines & Accountability Reports (LPJ)",
+          title: isId ? "Membagi tugas sebelum acara" : "Dividing up the work",
           period: pkWork.period,
           status: "executed",
-          statusLabel: isId ? "Terlaksana" : "Executed",
-          body: pkWork.bullets[0],
         },
         {
           id: "pk-ch-2",
           num: "02",
-          title: isId
-            ? "Koordinasi 3+ Webinar & Lokakarya Bulanan (100+ Peserta Aktif/Siklus)"
-            : "Cross-Team Delivery of 3+ Monthly Webinars (100+ Active Participants/Cycle)",
+          title: isId ? "Bekerja dengan tim editorial dan mitra" : "Working with editors and partners",
           period: pkWork.period,
           status: "executed",
-          statusLabel: "3+/mo · 100+/cycle",
-          body: pkWork.bullets[1],
         },
         {
           id: "pk-ch-3",
           num: "03",
-          title: isId
-            ? "Sintesis Evaluasi Peserta Menjadi Perbaikan Siklus Berikutnya"
-            : "Post-Program Feedback Synthesis & Cycle Optimization",
+          title: isId ? "LPJ dan masukan peserta" : "Reporting and participant feedback",
           period: pkWork.period,
           status: "executed",
-          statusLabel: isId ? "Iterasi siklus" : "Operational loop",
-          body: pkWork.bullets[2],
         },
       ],
       projectMedia: [],

@@ -32,6 +32,7 @@ export function OrgBooksStage({
   const router = useRouter();
   const { cmdkOpen } = useUi();
   const [activeIdx, setActiveIdx] = useState(0);
+  const [emblem, setEmblem] = useState<{ index: number; spin: boolean } | null>(null);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [infoState, setInfoState] = useState({ pinned: false, hovered: false });
   const infoOpen = infoState.pinned || infoState.hovered;
@@ -44,6 +45,7 @@ export function OrgBooksStage({
   const wheelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const track = useRef({
     position: 0, target: 0, spread: 0, spreadTarget: 0,
+    settled: 0, pending: false, centerOnPress: false,
     pointer: -1, startX: 0, startY: 0, startPosition: 0, dragged: false,
   });
   const focusedBook = books[activeIdx];
@@ -62,8 +64,14 @@ export function OrgBooksStage({
 
   const snapTo = (index: number, focus = false) => {
     const next = Math.max(0, Math.min(books.length - 1, index));
+    const st = track.current;
     if (wheelTimer.current) clearTimeout(wheelTimer.current);
-    track.current.target = next;
+    wheelTimer.current = null;
+    if (st.target !== next) {
+      setEmblem(null);
+      st.pending = true;
+    }
+    st.target = next;
     setActiveIdx(next);
     if (focus) (rack.current?.children[next] as HTMLElement)?.focus({ preventScroll: true });
     if (prefersReducedMotion()) {
@@ -83,7 +91,8 @@ export function OrgBooksStage({
     const cover = selected.querySelector<HTMLElement>(".book-3d__cover")!;
     const sheet = selected.querySelector<HTMLElement>(".book-3d__sheet")!;
     const animate = returned && !prefersReducedMotion();
-    st.position = st.target = index;
+    st.position = st.target = st.settled = index;
+    st.pending = false;
     st.spread = st.spreadTarget = animate ? 1 : 0;
     st.pointer = -1;
     locked.current = Boolean(animate);
@@ -97,6 +106,7 @@ export function OrgBooksStage({
 
     const frame = requestAnimationFrame(() => {
       setActiveIdx(index);
+      setEmblem({ index, spin: false });
       setFlight(animate ? "refiling" : null);
       if (!animate && slug === books[index]?.slug) restoreFocus();
     });
@@ -115,6 +125,11 @@ export function OrgBooksStage({
     }
 
     const tick = (_time: number, deltaMs: number) => {
+      if (st.pending && st.pointer === -1 && !wheelTimer.current && Math.abs(st.position - st.target) <= 0.075) {
+        setEmblem({ index: st.target, spin: st.target !== st.settled });
+        st.settled = st.target;
+        st.pending = false;
+      }
       if (st.position === st.target && st.spread === st.spreadTarget) return;
       const dt = Math.min(deltaMs, 50);
       const ease = (current: number, end: number, tau: number) =>
@@ -193,7 +208,9 @@ export function OrgBooksStage({
     st.startY = e.clientY;
     st.startPosition = st.position;
     st.dragged = false;
-    if (wheelTimer.current) clearTimeout(wheelTimer.current);
+    const pressed = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-book-slug]");
+    st.centerOnPress = pressed?.dataset.bookSlug === focusedBook.slug && Math.abs(st.position - activeIdx) <= 0.08;
+    pressed?.setPointerCapture(e.pointerId);
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -203,6 +220,8 @@ export function OrgBooksStage({
     const dy = e.clientY - st.startY;
     if (!st.dragged && Math.hypot(dx, dy) > 7) {
       st.dragged = true;
+      st.pending = true;
+      setEmblem(null);
       e.currentTarget.setPointerCapture(e.pointerId);
       setHoveredIdx(null);
     }
@@ -220,11 +239,15 @@ export function OrgBooksStage({
   };
 
   const onWheel = (e: React.WheelEvent) => {
-    if (locked.current || cmdkOpen || e.ctrlKey) return;
+    if (locked.current || cmdkOpen || e.ctrlKey || track.current.pointer !== -1) return;
     const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     if (Math.abs(delta) < 2) return;
     const st = track.current;
-    st.target = Math.max(0, Math.min(books.length - 1, st.target + delta * 0.0054));
+    const target = Math.max(0, Math.min(books.length - 1, st.target + delta * 0.0054));
+    if (target === st.target) return;
+    st.target = target;
+    st.pending = true;
+    setEmblem(null);
     if (wheelTimer.current) clearTimeout(wheelTimer.current);
     wheelTimer.current = setTimeout(() => snapTo(Math.round(st.target)), 130);
   };
@@ -254,7 +277,9 @@ export function OrgBooksStage({
         onPointerMove={onPointerMove}
         onPointerUp={finishDrag}
         onPointerCancel={finishDrag}
-        onLostPointerCapture={finishDrag}
+        onLostPointerCapture={(event) => {
+          if (!event.currentTarget.hasPointerCapture(event.pointerId)) finishDrag(event);
+        }}
         onPointerLeave={(event) => {
           if (!event.currentTarget.hasPointerCapture(event.pointerId)) finishDrag(event);
           setHoveredIdx(null);
@@ -278,7 +303,7 @@ export function OrgBooksStage({
                 onClick={(e) => {
                   const st = track.current;
                   if (locked.current || (e.detail && st.dragged)) return;
-                  if (!selected || (e.detail && Math.abs(st.position - idx) > 0.08)) snapTo(idx);
+                  if (!selected || (e.detail && !st.centerOnPress)) snapTo(idx);
                   else extractBook(book);
                 }}
                 onPointerEnter={(e) => {
@@ -302,7 +327,7 @@ export function OrgBooksStage({
             );
           })}
         </div>
-        <RecordEmblem rack={rack} active={activeIdx} />
+        <RecordEmblem rack={rack} selection={flight === "extracting" ? null : emblem} />
       </div>
       <div
         className={`record-info-anchor ${infoOpen ? "is-open" : ""} ${flight ? "is-busy" : ""}`}

@@ -9,6 +9,13 @@ import styles from "./Reader.module.css";
 
 type Photos = ReturnType<typeof getDocumentation>;
 
+const previewFocus: Record<string, string> = {
+  "motion-pitch": "left center",
+  "sre-team": "50% 66%",
+};
+
+const mounted = new Set(["eisd-team", "sre-pair", "sre-collage"]);
+
 function Photo({ photo, lang, full = false }: {
   photo: Photos[number]; lang: Lang; full?: boolean;
 }) {
@@ -28,7 +35,8 @@ function Photo({ photo, lang, full = false }: {
         alt={photo.alt} width={photo.width} height={photo.height}
         src={retried ? photo.thumb : full ? photo.full : photo.src}
         srcSet={retried || full ? undefined : photo.srcSet}
-        sizes={full ? undefined : "(max-width: 720px) 90vw, 660px"}
+        sizes={full ? undefined : mounted.has(photo.id) ? "(max-width: 720px) 42vw, 320px" : "(max-width: 720px) 90vw, 664px"}
+        style={full || mounted.has(photo.id) ? undefined : { objectPosition: previewFocus[photo.id] ?? photo.focus }}
         loading={full ? "eager" : "lazy"}
         decoding="async"
         onError={() => retried ? setFailed(true) : setRetried(true)}
@@ -37,19 +45,20 @@ function Photo({ photo, lang, full = false }: {
   );
 }
 
-function GalleryPhoto({ photo, lang }: { photo: Photos[number]; lang: Lang }) {
+function GalleryPhoto({ photo, photos, lang }: { photo: Photos[number]; photos: Photos; lang: Lang }) {
   const { cmdkOpen } = useUi();
-  const [open, setOpen] = useState(false);
+  const [index, setIndex] = useState<number | null>(null);
+  const current = index === null ? photo : photos[index];
   const id = lang === "id";
+  const step = (by: number) => setIndex((value) => value === null ? null : (value + by + photos.length) % photos.length);
 
   return (
-    <Dialog.Root open={open} onOpenChange={setOpen}>
-      <figure className={styles.photo} data-portrait={photo.ratio < 1 || undefined}>
+    <Dialog.Root open={index !== null} onOpenChange={(open) => setIndex(open ? photos.indexOf(photo) : null)}>
+      <figure className={styles.photo} data-mounted={mounted.has(photo.id) || undefined}>
         <Dialog.Trigger
           type="button"
           data-dossier-photo={photo.id}
           aria-label={`${id ? "Perbesar" : "Enlarge"} ${photo.caption}`}
-          style={{ aspectRatio: photo.ratio }}
         >
           <Photo photo={photo} lang={lang} />
         </Dialog.Trigger>
@@ -59,16 +68,29 @@ function GalleryPhoto({ photo, lang }: { photo: Photos[number]; lang: Lang }) {
         <Dialog.Overlay className={styles.scrim} data-lenis-prevent>
           <Dialog.Content
             className={styles.viewer}
-            data-photo-viewer={photo.id}
+            data-photo-viewer={current.id}
             aria-describedby={undefined}
+            onKeyDown={(event) => {
+              if (cmdkOpen || photos.length < 2) return;
+              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+              event.preventDefault();
+              step(event.key === "ArrowLeft" ? -1 : 1);
+            }}
             onEscapeKeyDown={(event) => {
               event.preventDefault();
-              if (!cmdkOpen) setOpen(false);
+              if (!cmdkOpen) setIndex(null);
             }}
           >
-            <Photo photo={photo} lang={lang} full />
-            <Dialog.Title>{photo.caption}</Dialog.Title>
-            <Dialog.Close type="button" aria-label={id ? "Tutup foto" : "Close photo"}>×</Dialog.Close>
+            <Photo key={current.id} photo={current} lang={lang} full />
+            <Dialog.Title aria-live="polite">{current.caption}</Dialog.Title>
+            {photos.length > 1 && index !== null && (
+              <div className={styles.controls}>
+                <button type="button" onClick={() => step(-1)} aria-label={id ? "Foto sebelumnya" : "Previous photo"}>←</button>
+                <span>{index + 1} / {photos.length}</span>
+                <button type="button" onClick={() => step(1)} aria-label={id ? "Foto berikutnya" : "Next photo"}>→</button>
+              </div>
+            )}
+            <Dialog.Close type="button" className={styles.close} aria-label={id ? "Tutup foto" : "Close photo"}>×</Dialog.Close>
           </Dialog.Content>
         </Dialog.Overlay>
       </Dialog.Portal>
@@ -91,7 +113,7 @@ export function DossierGallery({ photos, lang }: { photos: Photos; lang: Lang })
         <div key={title}>
           {groups.size > 1 && <h3>{title}</h3>}
           <div className={styles.prints}>
-            {group.map((photo) => <GalleryPhoto key={photo.id} photo={photo} lang={lang} />)}
+            {group.map((photo) => <GalleryPhoto key={photo.id} photo={photo} photos={photos} lang={lang} />)}
           </div>
         </div>
       ))}

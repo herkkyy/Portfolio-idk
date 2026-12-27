@@ -38,6 +38,10 @@
   line-height: 1.57;
 }
 
+.reader .body + .body {
+  margin-top: 0.45rem;
+}
+
 .reader .timestamp {
   font-size: 0.84rem;
   line-height: 1.6;
@@ -125,29 +129,21 @@
 
 .prints {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.6rem 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.6rem;
 }
 
 .photo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
-  grid-column: 1 / -1;
-}
-
-.photo[data-portrait] {
-  grid-column: auto;
-}
-
-.photo:only-child,
-.photo[data-portrait]:not([data-portrait] + [data-portrait]):not(:has(+ [data-portrait])) {
-  grid-column: 1 / -1;
-  width: min(100%, 420px);
-  justify-self: center;
 }
 
 .photo button {
+  grid-area: 1 / 1;
   display: grid;
   position: relative;
+  aspect-ratio: 16 / 9;
   width: 100%;
   background: var(--bg);
   cursor: zoom-in;
@@ -176,7 +172,32 @@
 .photo picture {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photo picture {
+  position: absolute;
+  inset: 0;
+}
+
+.photo[data-mounted] picture {
+  width: 52%;
+}
+
+.photo[data-mounted] img {
+  object-fit: contain;
+  object-position: right;
+}
+
+.photo[data-mounted]:has(picture) figcaption {
+  grid-area: 1 / 1;
+  position: relative;
+  align-self: center;
+  margin: 0 7% 0 58%;
+  color: var(--fg);
+  pointer-events: none;
+  text-wrap: balance;
 }
 
 .photo figcaption,
@@ -215,12 +236,17 @@
   min-width: 0;
 }
 
+.viewer picture {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .viewer img {
   display: block;
   width: auto;
   max-width: 100%;
   height: auto;
-  max-height: calc(100dvh - 10rem);
+  max-height: calc(100dvh - 13rem);
   object-fit: contain;
 }
 
@@ -228,10 +254,22 @@
   color: #f5f5f3;
 }
 
-.viewer button {
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 0.8rem;
+  color: #f5f5f3;
+  font-variant-numeric: tabular-nums;
+}
+
+.close {
   position: fixed;
   right: max(1rem, env(safe-area-inset-right));
   top: max(0.7rem, env(safe-area-inset-top));
+}
+
+.viewer button {
   width: 44px;
   height: 44px;
   font-size: 1.8rem;
@@ -241,12 +279,11 @@
   cursor: pointer;
 }
 
-.viewer button:hover {
+.viewer button:is(:hover, :focus-visible) {
   color: var(--accent-link);
 }
 
-@media (max-width: 540px) {
-  .prints {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.viewer button:active,
+.photo button:active::after {
+  transform: scale(0.94);
 }

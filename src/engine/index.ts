@@ -1,6 +1,6 @@
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { initScroll, resetScroll, startScroll, stopScroll } from "./scroll";
+import { initScroll, resetScroll, scrollToTarget, startScroll, stopScroll } from "./scroll";
 import { initReveals } from "./reveal";
 import { initCursor, initMagnetic } from "./interactions";
 import { runLoader } from "./loader";
@@ -121,9 +121,9 @@ export async function enter({ transition = true, scrollTop = true } = {}) {
   ScrollTrigger.refresh();
   if (intro?.paused()) intro.play();
   if (location.hash) {
-    const el = document.querySelector(location.hash);
+    const el = document.querySelector<HTMLElement>(location.hash);
     if (el) {
-      setTimeout(() => el.scrollIntoView({ behavior: "smooth" }), 60);
+      requestAnimationFrame(() => { if (el.isConnected) scrollToTarget(el); });
     }
   }
 }

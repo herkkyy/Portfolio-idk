@@ -72,13 +72,13 @@ const CHOREOGRAPHY: RouteChoreography[] = [
     intro: [
       {
         who: 0,
-        selector: ".wheel-stage, .work-cards-grid",
+        selector: ".wheel-stage",
         rx: 0.24,
         ry: 0.72,
         delayMs: 360,
         holdMs: 2400,
-        en: "Spin wheel or switch Grid / List",
-        id: "Putar roda atau pilih Grid / Daftar",
+        en: "Spin the wheel or choose List or Grid",
+        id: "Putar roda atau pilih Daftar atau Grid",
       },
     ],
   },
@@ -465,6 +465,13 @@ export function AssistantCursors() {
         const ag = agents[i as 0 | 1];
         const el = els[i as 0 | 1];
 
+        if (basePath === "/work" && ag.mode === "follow" && !ag.targetEl?.isConnected) {
+          ag.mode = "away";
+          ag.targetEl = null;
+          setSay(i as 0 | 1, null);
+          el.style.opacity = "0";
+          continue;
+        }
         if (ag.mode === "away" && el.style.opacity === "0") continue;
         ag.awayX = i === 0 ? -150 : vw + 160;
         ag.awayY = vh * ag.restY;

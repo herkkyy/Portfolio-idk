@@ -81,6 +81,7 @@ export function createEmblemRenderer(context: WebGL2RenderingContext) {
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
   camera.position.z = 4;
   const key = new DirectionalLight(0xfff8ee, 2.85);
+  key.position.set(-2.2, 2.9, 4.1);
   const edge = new DirectionalLight(0xd6e6ff, 2.5);
   edge.position.set(2, 1.6, -0.8);
   scene.add(new AmbientLight(0xffffff, 0.83), key, edge);
@@ -102,10 +103,9 @@ export function createEmblemRenderer(context: WebGL2RenderingContext) {
     resize(size: number) {
       if (canvas.width !== size || canvas.height !== size) renderer.setSize(size, size, false);
     },
-    render(x: number, y: number) {
+    render(angle: number) {
       if (!model) return;
-      model.rotation.set(0.15 + y * 0.2, -0.2 + x * 0.28, 0);
-      key.position.set(-2.2 + x * 4, 2.9 - y * 3, 4.1);
+      model.rotation.set(0.15, angle - 0.2, 0);
       renderer.render(scene, camera);
     },
     dispose() {

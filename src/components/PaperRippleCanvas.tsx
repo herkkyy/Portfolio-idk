@@ -25,11 +25,12 @@ uniform vec2 uRes;
 uniform vec2 uSplat;
 uniform vec2 uDir;
 uniform float uForce;
+uniform float uFrame;
 
 void main() {
   vec4 prev = texture2D(tPrev, vUv);
-  vec2 vel = (prev.xy * 2.0 - 1.0) * 0.94;
-  float energy = prev.z * 0.955;
+  vec2 vel = (prev.xy * 2.0 - 1.0) * pow(0.94, uFrame);
+  float energy = prev.z * pow(0.937, uFrame);
 
   if (uForce > 0.001) {
     float aspect = uRes.x / max(uRes.y, 1.0);
@@ -58,6 +59,7 @@ uniform sampler2D tWake;
 uniform vec2 uRes;
 uniform float uDark;
 uniform vec3 uRings[6];
+uniform float uHasRing;
 
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -74,13 +76,6 @@ float vnoise2(vec2 p) {
   float c = hash12(i + vec2(0.0, 1.0));
   float d = hash12(i + vec2(1.0, 1.0));
   return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}
-
-float foldLine(float coord, float target) {
-  float d = coord - target;
-  float shade = exp(-d * d * 0.95);
-  float hilite = exp(-(d - 1.3) * (d - 1.3) * 0.95);
-  return (hilite - shade) * 0.010;
 }
 
 float ringEnergy(vec2 px, vec3 r, float maxRad, float caustic) {
@@ -104,20 +99,9 @@ void main() {
   vec2 wakeVel = wk.xy * 2.0 - 1.0;
   float wakeAmt = wk.z;
 
-  // Refract paper grain & fine creases along the pointer wake
-  vec2 sp = px + wakeVel * 28.0;
-
-  float grain = (hash12(floor(sp * 0.5)) - 0.5) * 0.022;
-  float fineGrain = (hash12(sp * 0.87) - 0.5) * 0.012;
-
-  float crease =
-    foldLine(sp.y + sin(sp.x * 0.0035) * 2.0, uRes.y * 0.36) +
-    foldLine(sp.y + cos(sp.x * 0.0031) * 2.0, uRes.y * 0.72) +
-    foldLine(sp.x + sin(sp.y * 0.0033) * 1.8, uRes.x * 0.50);
-
-  vec3 darkBase = vec3(0.078, 0.078, 0.082);
-  vec3 lightBase = vec3(0.953, 0.941, 0.906);
-  vec3 base = mix(lightBase, darkBase, uDark) + (grain + fineGrain) * wakeAmt + crease;
+  gl_FragColor = vec4(0.0);
+  if (wakeAmt < 0.04 && uHasRing < 0.5) return;
+  vec2 sp = px + wakeVel * 18.0;
 
   float caustic =
     vnoise2(sp * 0.015) * 0.65 + vnoise2(sp * 0.044 + 11.7) * 0.35;
@@ -150,11 +134,10 @@ void main() {
 
       vec3 dotInk = mix(vec3(0.13, 0.13, 0.14), vec3(0.86, 0.85, 0.82), uDark);
       float peakAlpha = mix(0.38, 0.48, uDark);
-      base = mix(base, dotInk, dotMask * peakAlpha * strength);
+      gl_FragColor = vec4(dotInk, dotMask * peakAlpha * strength);
     }
   }
 
-  gl_FragColor = vec4(base, 1.0);
 }
 `;
 
@@ -186,8 +169,9 @@ export function PaperRippleCanvas() {
 
         const touchMode = isTouch();
         const renderer = createRenderer(Renderer, {
-          dpr: Math.min(window.devicePixelRatio || 1, touchMode ? 1.15 : 1.85),
-          alpha: false,
+          dpr: Math.min(window.devicePixelRatio || 1, touchMode ? 1 : 1.5),
+          alpha: true,
+          premultipliedAlpha: false,
           antialias: false,
           depth: false,
           stencil: false,
@@ -226,6 +210,7 @@ export function PaperRippleCanvas() {
         gl.bindFramebuffer(gl.FRAMEBUFFER, rtB.buffer);
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.clearColor(0, 0, 0, 0);
 
         const isDarkNow = () =>
           document.documentElement.dataset.theme !== "light" ? 1 : 0;
@@ -241,6 +226,7 @@ export function PaperRippleCanvas() {
             uSplat: { value: new Vec2(-2, -2) },
             uDir: { value: new Vec2(0, 0) },
             uForce: { value: 0 },
+            uFrame: { value: 1 },
           },
         });
         const wakeMesh = new Mesh(gl, { geometry: geo, program: wakeProgram });
@@ -259,6 +245,7 @@ export function PaperRippleCanvas() {
             uRes: { value: new Vec2(window.innerWidth, window.innerHeight) },
             uDark: { value: isDarkNow() },
             uRings: { value: ringVecs },
+            uHasRing: { value: 0 },
           },
         });
         const compMesh = new Mesh(gl, { geometry: geo, program: compProgram });
@@ -306,12 +293,13 @@ export function PaperRippleCanvas() {
           wakeProgram.uniforms.tPrev.value = rtA.texture;
           wakeProgram.uniforms.uSplat.value.set(pendingSplatX, pendingSplatY);
           wakeProgram.uniforms.uDir.value.set(pendingDirX, pendingDirY);
+          wakeProgram.uniforms.uFrame.value = dt * 60;
           wakeProgram.uniforms.uForce.value = pendingForce;
           renderer.render({ scene: wakeMesh, target: rtB });
           const tmp = rtA;
           rtA = rtB;
           rtB = tmp;
-          pendingForce *= 0.48;
+          pendingForce *= Math.pow(0.48, dt * 60);
           if (pendingForce < 0.004) pendingForce = 0;
 
           let activeRings = 0;
@@ -325,6 +313,7 @@ export function PaperRippleCanvas() {
             }
           }
 
+          compProgram.uniforms.uHasRing.value = activeRings;
           compProgram.uniforms.tWake.value = rtA.texture;
           renderer.render({ scene: compMesh });
 
@@ -332,9 +321,11 @@ export function PaperRippleCanvas() {
           if (
             activeRings === 0 &&
             themeSettled &&
-            now - lastActivity > 2400 &&
+            now - lastActivity > 1100 &&
             awake
           ) {
+            gl.clearColor(0, 0, 0, 0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
             awake = false;
             gsap.ticker.remove(tick);
           }
@@ -342,14 +333,12 @@ export function PaperRippleCanvas() {
 
         const wakeLoop = () => {
           lastActivity = performance.now();
-          if (!awake && !disposed) {
+          if (!awake && !disposed && !document.hidden && !prefersReducedMotion()) {
             lastFrameTime = lastActivity;
             awake = true;
             gsap.ticker.add(tick);
           }
         };
-
-        wakeLoop();
 
         const onMove = (e: PointerEvent) => {
           const w = Math.max(1, window.innerWidth);
@@ -394,7 +383,7 @@ export function PaperRippleCanvas() {
 
         const mo = new MutationObserver(() => {
           targetDark = isDarkNow();
-          wakeLoop();
+          if (!awake) currentDark = targetDark;
         });
         mo.observe(document.documentElement, {
           attributes: true,
@@ -432,6 +421,10 @@ export function PaperRippleCanvas() {
 
         cleanupFn = () => {
           if (awake) gsap.ticker.remove(tick);
+          geo.remove();
+          compProgram.remove();
+          wakeProgram.remove();
+          gl.getExtension("WEBGL_lose_context")?.loseContext();
           mo.disconnect();
           window.removeEventListener("pointermove", onMove);
           window.removeEventListener("pointerdown", onDown);

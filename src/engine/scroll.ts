@@ -1,7 +1,6 @@
 import Lenis from "lenis";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { isTouch, prefersReducedMotion } from "./env";
 
 gsap.registerPlugin(ScrollTrigger);
 ScrollTrigger.config({ ignoreMobileResize: true });
@@ -12,23 +11,45 @@ const listeners = new Set<(s: ScrollState) => void>();
 export type ScrollState = { y: number; velocity: number; progress: number };
 const state: ScrollState = { y: 0, velocity: 0, progress: 0 };
 
-let nativeBound = false;
+let initialized = false;
+let stopped = false;
+const animateScroll = (time: number) => { lenis?.raf(time * 1000); };
 
 export function initScroll() {
-  // Touch devices use pure OS inertial scroll so JS smoothing never fights finger momentum
-  if (lenis || prefersReducedMotion() || isTouch()) {
-    if (!lenis && !nativeBound) {
-      nativeBound = true;
-      addEventListener("scroll", nativeTick, { passive: true });
+  if (initialized) return;
+  initialized = true;
+  const native = matchMedia("(prefers-reduced-motion: reduce), (hover: none), (pointer: coarse)");
+  // The default 250ms debounce can leave the old end of a reader in effect for the next wheel event.
+  const measure = () => lenis?.resize();
+  const content = new ResizeObserver(measure);
+  const sync = () => {
+    if (!native.matches) {
+      startSmoothing();
+      content.observe(document.body);
+      addEventListener("resize", measure);
+      return;
     }
-    return;
-  }
+    content.disconnect();
+    removeEventListener("resize", measure);
+    gsap.ticker.remove(animateScroll);
+    lenis?.destroy();
+    lenis = null;
+    addEventListener("scroll", nativeTick, { passive: true });
+  };
+  native.addEventListener("change", sync);
+  sync();
+}
+
+function startSmoothing() {
+  if (lenis) return;
+  removeEventListener("scroll", nativeTick);
   lenis = new Lenis({
-    lerp: 0.1,
-    wheelMultiplier: 1,
-    touchMultiplier: 1.2,
-    anchors: true,
+    lerp: 0.12,
+    autoRaf: false,
+    autoResize: false,
+    anchors: false,
   });
+  if (stopped) lenis.stop();
   lenis.on("scroll", (l: Lenis) => {
     state.y = l.scroll;
     state.velocity = l.velocity;
@@ -36,7 +57,7 @@ export function initScroll() {
     ScrollTrigger.update();
     listeners.forEach((fn) => fn(state));
   });
-  gsap.ticker.add((time) => lenis?.raf(time * 1000));
+  gsap.ticker.add(animateScroll);
 }
 
 function nativeTick() {
@@ -55,10 +76,17 @@ export const onScroll = (fn: (s: ScrollState) => void) => {
 };
 
 export const scrollState = () => state;
-export const stopScroll = () => lenis?.stop();
-export const startScroll = () => lenis?.start();
+export function stopScroll() {
+  stopped = true;
+  lenis?.stop();
+}
+export function startScroll() {
+  stopped = false;
+  lenis?.start();
+}
 
 export function resetScroll() {
+  lenis?.resize();
   if (lenis) lenis.scrollTo(0, { immediate: true, force: true });
   else scrollTo(0, 0);
   state.y = 0;
@@ -68,7 +96,7 @@ export function resetScroll() {
 export function scrollToTarget(target: string | HTMLElement | number) {
   if (lenis) {
     lenis.scrollTo(target, {
-      duration: 1.2,
+      duration: 0.85,
       easing: (t: number) => 1 - Math.pow(1 - t, 4),
     });
   } else if (typeof target === "number") {

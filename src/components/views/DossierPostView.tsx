@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -27,6 +28,7 @@ import {
   getExperienceDossierBooks,
 } from "@/data/dossiers";
 import { getDocumentation } from "@/data/documentation";
+import { getChapterParagraphs } from "@/data/dossierNarrative";
 import { prefixPath } from "@/data/site";
 import { cleanup, scrollToTarget, skipNextVeilEnter, startScroll, stopScroll } from "@/engine";
 import { prefersReducedMotion } from "@/engine/env";
@@ -73,6 +75,7 @@ export function DossierPostView({
   const book = books.find((entry) => entry.slug === slug) ?? books[0];
   const labels = useMemo(() => getDossierUiLabels(lang), [lang]);
   const photos = useMemo(() => getDocumentation(lang, book.slug), [book.slug, lang]);
+  const paragraphs = useMemo(() => getChapterParagraphs(book, lang), [book, lang]);
 
   const paperRef = useRef<HTMLElement>(null);
   const tocRailRef = useRef<HTMLElement>(null);
@@ -196,33 +199,52 @@ export function DossierPostView({
   }, [book, labels.tldrLabel, labels.artifactsHeading, photos.length, lang]);
 
   useEffect(() => {
+    const paper = paperRef.current;
+    if (!paper) return;
+    const scroller = document.scrollingElement ?? document.documentElement;
+    const sections = tocItems.map(({ id }) => ({ id, node: document.getElementById(id), top: 0 }));
+    let threshold = 0;
     const updateScrollProgress = () => {
-      const paper = paperRef.current;
-      if (!paper) return;
-      const r = paper.getBoundingClientRect();
-      const totalScrollable = Math.max(1, r.height - window.innerHeight * 0.68);
-      const consumed = Math.max(0, 130 - r.top);
-      const pct = Math.max(0, Math.min(1, consumed / totalScrollable));
-      setProgress(pct);
-
-      let current = tocItems[0]?.id || "sec-tldr";
-      const threshold = window.innerHeight * 0.34;
-      for (const item of tocItems) {
-        const secEl = document.getElementById(item.id);
-        if (!secEl) continue;
-        if (secEl.getBoundingClientRect().top <= threshold) {
-          current = item.id;
+      if (closingLockRef.current) return;
+      const y = Math.max(0, window.scrollY);
+      const limit = scroller.scrollHeight - scroller.clientHeight;
+      const atEnd = limit - y <= 1;
+      setProgress(atEnd ? 1 : y / limit);
+      const current = atEnd ? sections.at(-1) : sections.findLast((section) => section.top <= y + threshold);
+      setActiveSec(current?.id ?? "sec-tldr");
+    };
+    const measure = () => {
+      const header = document.querySelector<HTMLElement>(".site-header")?.offsetHeight ?? 0;
+      const rail = tocRailRef.current;
+      if (rail) rail.toggleAttribute("data-lenis-prevent", rail.scrollHeight > rail.clientHeight);
+      threshold = Math.max(scroller.clientHeight * 0.34, header + (mobileRail.current?.offsetHeight ?? 0) + 48);
+      for (const section of sections) {
+        // Layout offsets stay fixed while the sheet slides into view.
+        section.top = 0;
+        for (let el = section.node; el; el = el.offsetParent as HTMLElement | null) {
+          section.top += el.offsetTop;
         }
       }
-      setActiveSec(current);
+      updateScrollProgress();
     };
 
-    updateScrollProgress();
+    const observer = new ResizeObserver(measure);
+    observer.observe(paper);
+    observer.observe(document.body);
+    if (tocRailRef.current) observer.observe(tocRailRef.current);
+    measure();
+    document.fonts.addEventListener("loadingdone", measure);
+    paper.addEventListener("load", measure, true);
     window.addEventListener("scroll", updateScrollProgress, { passive: true });
-    window.addEventListener("resize", updateScrollProgress, { passive: true });
+    window.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", measure);
     return () => {
+      observer.disconnect();
+      document.fonts.removeEventListener("loadingdone", measure);
+      paper.removeEventListener("load", measure, true);
       window.removeEventListener("scroll", updateScrollProgress);
-      window.removeEventListener("resize", updateScrollProgress);
+      window.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
     };
   }, [tocItems]);
 
@@ -411,12 +433,14 @@ export function DossierPostView({
         {mobileTocOpen ? (
           <nav
             className="dossier-mobile-toc__menu"
+            data-lenis-prevent
             aria-label={labels.tocHeading}
           >
             {tocItems.map((item) => (
               <button
                 key={item.id}
                 type="button"
+                aria-current={activeSec === item.id ? "location" : undefined}
                 className={`dossier-toc__link ${
                   activeSec === item.id ? "is-active" : ""
                 }`}
@@ -515,6 +539,7 @@ export function DossierPostView({
                         tocLinksRef.current[item.id] = el;
                       }}
                       type="button"
+                      aria-current={activeSec === item.id ? "location" : undefined}
                       tabIndex={tocOpen ? 0 : -1}
                       className={`dossier-toc__link ${
                         activeSec === item.id ? "is-active" : ""
@@ -553,12 +578,6 @@ export function DossierPostView({
               <p className={`dossier-tldr__body ${styles.body}`}>{book.tldr}</p>
             </section>
 
-            {book.guardrailNote ? (
-              <p className="dossier-guardrail">
-                <strong>{labels.guardrailHeading}:</strong> {book.guardrailNote}
-              </p>
-            ) : null}
-
             <div className="dossier-chapters">
               {book.chapters.map((ch) => (
                 <section key={ch.id} id={ch.id} className="dossier-chapter">
@@ -575,14 +594,22 @@ export function DossierPostView({
                   </p>
 
                   <h2 className="dossier-chapter__title">{ch.title}</h2>
-                  <p className={`dossier-chapter__body ${styles.body}`}>{ch.body}</p>
-
-                  {ch.routeHref && ch.routeLabel ? (
-                    <Link href={ch.routeHref} className="dossier-inline-route">
-                      <span>{ch.routeLabel}</span>
-                      <ArrowRollIcon />
-                    </Link>
-                  ) : null}
+                  {paragraphs[ch.id].map(({ text, link }) => (
+                    <Fragment key={text}>
+                      <p className={`dossier-chapter__body ${styles.body}`}>{text}</p>
+                      {link && (link.external ? (
+                        <a href={link.href} target="_blank" rel="noopener noreferrer" className="dossier-inline-route">
+                          <span>{link.label}</span>
+                          <ArrowRollIcon />
+                        </a>
+                      ) : (
+                        <Link href={link.href} className="dossier-inline-route">
+                          <span>{link.label}</span>
+                          <ArrowRollIcon />
+                        </Link>
+                      ))}
+                    </Fragment>
+                  ))}
                 </section>
               ))}
             </div>

@@ -4,12 +4,14 @@ import { useEffect, useRef, type RefObject } from "react";
 import type { createEmblemRenderer } from "./emblemRenderer";
 
 type Studio = ReturnType<typeof createEmblemRenderer>;
+type Selection = { index: number; spin: boolean } | null;
+const turnMs = 1080;
 
-export function RecordEmblem({ rack, active }: {
+export function RecordEmblem({ rack, selection }: {
   rack: RefObject<HTMLDivElement | null>;
-  active: number;
+  selection: Selection;
 }) {
-  const select = useRef<(index: number) => void>(() => {});
+  const select = useRef<(next: Selection) => void>(() => {});
 
   useEffect(() => {
     const shelf = rack.current;
@@ -23,21 +25,29 @@ export function RecordEmblem({ rack, active }: {
     let alive = true;
     let loading = false;
     let frame = 0;
-    let x = 0, y = 0, tx = 0, ty = 0;
-    let lastTime = 0;
+    let index: number | null = null;
+    let spin = false;
+    let started: number | null = null;
     let request: AbortController | undefined;
     const sources = new Map<string, string>();
 
     function draw(time: number) {
       frame = 0;
       if (!target || !studio || document.hidden || reduce.matches || context?.isContextLost()) return;
-      const weight = 1 - Math.exp(-Math.min(50, time - lastTime) / 95);
-      lastTime = time;
-      x += (tx - x) * weight;
-      y += (ty - y) * weight;
-      studio.render(x, y);
+      if (spin && started === null) {
+        canvas.dataset.spinning = "true";
+        started = time;
+      }
+      const t = started === null ? 1 : Math.min(1, (time - started) / turnMs);
+      const turn = 1 - (1 - t) ** 3 * (1 + 3 * t);
+      studio.render(turn * Math.PI * 2);
       if (canvas.parentElement !== target) target.appendChild(canvas);
-      if (Math.abs(x - tx) + Math.abs(y - ty) > 0.002) wake();
+      if (t < 1) wake();
+      else if (spin) {
+        spin = false;
+        started = null;
+        delete canvas.dataset.spinning;
+      }
     }
 
     function wake() {
@@ -78,14 +88,10 @@ export function RecordEmblem({ rack, active }: {
       }
     }
 
-    let index = 0;
     function update() {
+      if (index === null || document.hidden || reduce.matches || context?.isContextLost()) return;
       const host = shelf?.children[index]?.querySelector<HTMLElement>("[data-record-emblem]");
-      if (reduce.matches || !host) {
-        request?.abort();
-        canvas.remove();
-        return;
-      }
+      if (!host) return;
       if (studio) {
         void show(host);
       } else if (!loading) {
@@ -102,52 +108,47 @@ export function RecordEmblem({ rack, active }: {
       }
     }
 
-    select.current = (next) => {
-      index = next;
-      x = y = tx = ty = 0;
+    function reset() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      spin = false;
+      started = null;
+      request?.abort();
+      observer.disconnect();
+      delete canvas.dataset.spinning;
       canvas.remove();
       target = null;
+    }
+
+    select.current = (next) => {
+      reset();
+      index = next?.index ?? null;
+      spin = Boolean(next?.spin && !document.hidden && !reduce.matches);
       update();
     };
 
-    function move(event: PointerEvent) {
-      if (!target || event.pointerType === "touch" || reduce.matches) return;
-      const box = target.getBoundingClientRect();
-      tx = Math.max(-1, Math.min(1, (event.clientX - box.left) / box.width - 0.5));
-      ty = Math.max(-1, Math.min(1, (event.clientY - box.top) / box.height - 0.5));
-      wake();
+    function refresh() {
+      reset();
+      update();
     }
-    function rest() { tx = ty = 0; wake(); }
-    function lost(event: Event) { event.preventDefault(); canvas.remove(); }
-    function focus() { tx = 0.45; wake(); }
+    function lost(event: Event) { event.preventDefault(); reset(); }
 
     canvas.addEventListener("webglcontextlost", lost);
-    canvas.addEventListener("webglcontextrestored", wake);
-    shelf.addEventListener("pointermove", move);
-    shelf.addEventListener("pointerleave", rest);
-    shelf.addEventListener("focusin", focus);
-    shelf.addEventListener("focusout", rest);
-    document.addEventListener("visibilitychange", wake);
-    reduce.addEventListener("change", update);
+    canvas.addEventListener("webglcontextrestored", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    reduce.addEventListener("change", refresh);
     return () => {
       alive = false;
-      request?.abort();
-      observer.disconnect();
-      cancelAnimationFrame(frame);
+      reset();
       canvas.removeEventListener("webglcontextlost", lost);
-      canvas.removeEventListener("webglcontextrestored", wake);
-      shelf.removeEventListener("pointermove", move);
-      shelf.removeEventListener("pointerleave", rest);
-      shelf.removeEventListener("focusin", focus);
-      shelf.removeEventListener("focusout", rest);
-      document.removeEventListener("visibilitychange", wake);
-      reduce.removeEventListener("change", update);
-      canvas.remove();
+      canvas.removeEventListener("webglcontextrestored", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      reduce.removeEventListener("change", refresh);
       studio?.dispose();
     };
   }, [rack]);
 
-  useEffect(() => select.current(active), [active]);
+  useEffect(() => select.current(selection), [selection]);
 
   return null;
 }

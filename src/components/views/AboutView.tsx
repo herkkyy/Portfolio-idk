@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AboutDesk } from "@/components/about/AboutDesk";
+import { HobbyStack } from "@/components/about/HobbyGallery";
 import { BrandIcon } from "@/components/BrandIcon";
 import { getDictionary, prefixPath } from "@/data/site";
 import type { BrandKey, Lang } from "@/data/types";
@@ -53,6 +54,7 @@ export function AboutView({ lang }: { lang: Lang }) {
   return (
     <article className="about-office">
       <AboutDesk lang={lang} />
+      <HobbyStack lang={lang} />
 
       <section className="about-stack-section" data-reveal="up">
         <div className="about-stack-section__head">

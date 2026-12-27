@@ -14,7 +14,8 @@ scenario("One live emblem for seven covers and recovery after context loss", {},
     await page.waitForFunction((target) =>
       document.querySelector(".book-3d.is-center")?.dataset.bookSlug === target, slug);
     await canvas.waitFor();
-    await page.waitForTimeout(650);
+    if (slug !== routes[0]) await page.locator(active + " canvas[data-spinning]").waitFor();
+    await page.locator(active + " canvas:not([data-spinning])").waitFor();
     await shot(page, "cover-" + slug);
     assert.equal(await page.locator(emblem + " canvas").count(), 1);
     assert.equal(await page.locator(active).getAttribute("data-record-emblem"), slug.startsWith("eisd-") ? "eisd" : slug);
@@ -39,6 +40,40 @@ scenario("One live emblem for seven covers and recovery after context loss", {},
   await canvas.waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   await fits(page);
+});
+
+scenario("Book selection spins once, including both EISD volumes, and stays settled after reading", {}, async (page) => {
+  await ready(page, "/record");
+  const resting = page.locator(active + " canvas:not([data-spinning])");
+  const turning = page.locator(active + " canvas[data-spinning]");
+  await resting.waitFor();
+  await page.mouse.move(660, 400);
+  await page.mouse.move(820, 350, { steps: 5 });
+  assert.equal(await turning.count(), 0);
+  await page.mouse.move(20, 140);
+  await page.locator('[data-book-slug="eisd-practicum"]').click();
+  await turning.waitFor();
+  assert.equal(await activeBook(page), "eisd-practicum");
+  await page.keyboard.press("ArrowRight");
+  await turning.waitFor();
+  assert.equal(await activeBook(page), "eisd-hrd");
+  await page.locator(".book-3d.is-center").click();
+  await page.locator("[data-dossier-paper]").waitFor();
+  await page.keyboard.press("Escape");
+  await resting.waitFor();
+  assert.equal(await activeBook(page), "eisd-hrd");
+  await page.locator("[data-refiling]").waitFor({ state: "detached" });
+  await page.mouse.wheel(0, 185);
+  await turning.waitFor();
+  assert.equal(await activeBook(page), "daspro-sql");
+  await resting.waitFor();
+  await page.mouse.move(760, 400);
+  await page.mouse.down();
+  await page.mouse.move(540, 400, { steps: 8 });
+  await page.mouse.up();
+  await turning.waitFor();
+  assert.equal(await activeBook(page), "cci");
+  await resting.waitFor();
 });
 
 for (const mode of ["reduced", "webgl unavailable", "missing model"]) {

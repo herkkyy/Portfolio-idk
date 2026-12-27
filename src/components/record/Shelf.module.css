@@ -18,6 +18,15 @@ section.shelf {
   height: min(clamp(286px, 39vh, 344px), 56dvh);
 }
 
+.shelf [data-books-stage] .book:not([style]) {
+  opacity: 0;
+}
+
+.shelf [data-books-stage] .book:not([style])[aria-current] {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1.15);
+}
+
 .shelf .book > * {
   pointer-events: none;
 }

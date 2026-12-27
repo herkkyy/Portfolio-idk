@@ -29,6 +29,7 @@ for (const size of [phone, { width: 320, touch: true }, { width: 1060 }, { width
 
 scenario("04, 06, 13 · viewport and three points per cover", { reduce: true }, async (page, t) => {
   await ready(page, shelf);
+  await page.locator(selected + "[style]").waitFor();
   const first = await center(page.locator(selected + " .book-3d__cover"));
   const samples = [];
   for (const slug of routes) {
@@ -57,6 +58,44 @@ scenario("04, 06, 13 · viewport and three points per cover", { reduce: true }, 
   save("covers", { first, samples });
   assertCentered(first);
   assert.deepEqual(misses, []);
+});
+
+for (const width of [1024, 1512]) {
+  scenario("Long contents scroll independently of the article at " + width, { width, height: 410 }, async (page) => {
+    await ready(page, shelf + "/motionlab");
+    const mobile = width <= 1350;
+    if (mobile) await page.locator(".dossier-mobile-toc__btn").click();
+    const rail = page.locator(mobile ? ".dossier-mobile-toc__menu" : "[data-dossier-toc]");
+    await rail.hover();
+    const top = await page.evaluate(() => scrollY);
+    await page.mouse.wheel(0, 450);
+    await page.waitForFunction(() => [...document.querySelectorAll(".dossier-mobile-toc__menu, [data-dossier-toc]")]
+      .some((el) => el.scrollTop > 0));
+    assert.equal(await page.evaluate(() => scrollY), top);
+    await rail.locator(".dossier-toc__link").last().click();
+    await page.waitForFunction(() => document.querySelector("#sec-links") === document.activeElement && scrollY > 0);
+  });
+}
+
+scenario("Reader progress follows document reflow and reaches credits at End", {}, async (page) => {
+  await ready(page, shelf + "/produktifkuy");
+  const read = () => page.locator(".dossier-mobile-toc__pct").textContent();
+  await page.waitForFunction(() => document.querySelector(".dossier-toc__link[aria-current]"));
+  await page.evaluate(() => scrollTo(0, (document.documentElement.scrollHeight - innerHeight) / 2));
+  await page.waitForFunction(() => document.querySelector(".dossier-mobile-toc__pct").textContent === "50%");
+  await page.setViewportSize({ width: 1060, height: 620 });
+  await page.waitForFunction(() => {
+    const pct = Math.round(100 * scrollY / (document.documentElement.scrollHeight - innerHeight));
+    return document.querySelector(".dossier-mobile-toc__pct").textContent === pct + "%";
+  });
+  assert.notEqual(await read(), "50%");
+  await page.keyboard.press("End");
+  await page.waitForFunction(() => document.querySelector(".dossier-mobile-toc__pct").textContent === "100%");
+  assert.equal(await page.locator(".dossier-mobile-toc__curr").innerText(), "Credits");
+  await page.mouse.wheel(0, 900);
+  await page.waitForTimeout(250);
+  assert.equal(await read(), "100%");
+  assert.equal(await page.locator(".sticky-foot, [data-sheet-edge]").count(), 0);
 });
 
 scenario("08 · slow drag across center, reverse and release", {}, async (page, t) => {

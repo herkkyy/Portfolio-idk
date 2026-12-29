@@ -63,6 +63,21 @@ function sampleReader() {
   }, true);
 }
 
+scenario("The letter draws ink without sampling the live SVG on open", { height: 861 }, async (page) => {
+  await page.addInitScript(sampleReader);
+  await ready(page, "/about");
+  await page.locator('[data-slot="postcard"] [data-open-object]').click();
+  await page.locator('[data-open-panel="letter"]').click();
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector(".signature__ink");
+    if (!canvas) return false;
+    const { width, height } = canvas;
+    const pixels = canvas.getContext("2d").getImageData(0, 0, width, height).data;
+    return pixels.some((value, index) => index % 4 === 3 && value > 100 && (index >> 2) % width > width * .9);
+  }, null, { polling: 150 });
+  assert.equal(await page.evaluate(() => window.readerProfile.svgCalls), 0);
+});
+
 const runs = Number(process.env.REPEATS || 5);
 const measurements = { cold: [], warm: [] };
 const summary = {};

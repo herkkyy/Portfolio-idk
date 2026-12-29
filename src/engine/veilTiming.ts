@@ -7,17 +7,18 @@ export interface BootClimbHop {
 }
 
 export const BOOT_CLIMB_HOPS: ReadonlyArray<BootClimbHop> = [
-  { to: 27, delay: 0.16, duration: 0.56 },
-  { to: 64, delay: 0.14, duration: 0.72 },
-  { to: 89, delay: 0.15, duration: 0.54 },
-  { to: 100, delay: 0.12, duration: 0.44 },
+  { to: 9, delay: .26, duration: .32 },
+  { to: 27, delay: .085, duration: .39 },
+  { to: 52, delay: .103, duration: .46 },
+  { to: 78, delay: .122, duration: .53 },
 ];
 
 export const VEIL_TIMINGS = {
   bootLiftDuration: 1.28,
   repeatBootLiftDuration: 1.12,
-  navCoverDuration: 1.18,
-  navUncoverDuration: 1.08,
+  navCoverDuration: .94,
+  navUncoverDuration: .94,
+  navRevealAt: 0.4,
   revealThreshold: 0.48,
 } as const;
 

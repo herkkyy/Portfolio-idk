@@ -1,0 +1,200 @@
+.cover {
+  --edge: clamp(.75rem, 1.32vw, 2rem);
+  --name-height: 48%;
+  --text-height: max(15%, 5.5rem);
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background: #f69a3f;
+  color: #060504;
+  height: 100svh;
+  min-height: 30rem;
+  cursor: default;
+}
+
+.signature {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: var(--edge);
+  right: var(--edge);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  transform: translateY(-50%);
+  font: 600 clamp(.68rem, .85vw, 1rem)/1 var(--f-mono);
+  text-transform: uppercase;
+  pointer-events: none;
+  opacity: 0;
+}
+.signature span:first-child {
+  font: 500 clamp(2.6rem, 5vw, 6.5rem)/1 var(--f-social), serif;
+  text-transform: lowercase;
+  letter-spacing: -.08em;
+}
+
+.openingLine {
+  position: absolute;
+  bottom: 6.5%;
+  left: 50%;
+  translate: -50% 0;
+  margin: 0;
+  width: min(85%, 28ch);
+  text-align: center;
+  font: 400 clamp(1.25rem, 1.68vw, 2rem)/1.13 Georgia, serif;
+  letter-spacing: -.035em;
+  pointer-events: none;
+  opacity: 0;
+}
+.openingLine span span { display: inline-block; }
+
+.cover[data-ready] :is(.openingLine, .signature) { display: none; }
+.cover[data-building="true"] .sketch { will-change: transform; }
+
+.sketch {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  bottom: calc(var(--name-height) + var(--text-height));
+  height: 60%;
+  width: 100%;
+  max-width: none;
+  pointer-events: none;
+}
+.caption {
+  position: absolute;
+  bottom: calc(var(--name-height) + var(--edge));
+  left: var(--edge);
+  right: var(--edge);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding-bottom: clamp(.75rem, 3svh, 2rem);
+  gap: 1rem;
+}
+.caption p {
+  margin: 0;
+  width: clamp(22rem, 29vw, 38rem);
+  font: 400 clamp(1rem, 1.34vw, 1.55rem)/1.09 Georgia, "Times New Roman", serif;
+  letter-spacing: -.033em;
+}
+.caption button {
+  margin-bottom: -.8rem;
+  padding-block: .9rem;
+  font: 600 clamp(.68rem, .78vw, .93rem)/1 var(--f-mono);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.caption button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.caption button:focus-visible { outline-color: currentColor; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .cover[data-first-visit][data-ready] .caption > * {
+    animation: readIn .62s cubic-bezier(.2,.75,.19,1) both;
+  }
+  .cover[data-first-visit][data-ready] .caption button { animation-delay: .11s; }
+}
+@keyframes readIn {
+  from { opacity: 0; transform: translateY(12px); clip-path: inset(0 0 92%); }
+  to { opacity: 1; transform: translateY(0); clip-path: inset(-5px); }
+}
+
+.name {
+  position: absolute;
+  display: flex;
+  left: var(--edge);
+  right: var(--edge);
+  bottom: var(--edge);
+  height: var(--name-height);
+  margin: 0;
+  gap: clamp(2px, .27vw, 6px);
+  user-select: none;
+  touch-action: pan-y pinch-zoom;
+  color: inherit;
+  overflow: clip;
+}
+.column {
+  position: relative;
+  transform-origin: bottom;
+}
+.column svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: calc(100% - clamp(5px, 1.2svh, 18px));
+  scale: 1 var(--unfold, 1);
+  fill: currentColor;
+  transform-origin: center top;
+}
+.column svg + svg {
+  top: auto;
+  bottom: 0;
+  transform-origin: center bottom;
+}
+.trail {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: #fff;
+  mix-blend-mode: difference;
+  font: 500 clamp(.82rem, 1vw, 1.2rem)/1 var(--f-mono);
+  letter-spacing: -.04em;
+}
+.trail span { position: absolute; left: 0; top: 0; opacity: 0; translate: -50% -50%; }
+
+:global(html.js.motion) .cover:not([data-ready]) .name,
+:global(html.js.motion) .cover:not([data-ready]) .sketch,
+:global(html.js.motion) .cover:not([data-ready]) .caption {
+  opacity: 0;
+}
+:global(html.js.motion) .cover:not([data-ready]) .caption {
+  visibility: hidden;
+}
+:global(html.js.motion:not(.is-veil-done)) .cover .signature,
+:global(html.js.motion) .cover:not([data-ready])[data-first-visit] .signature { opacity: 1; }
+
+/* Same crop as the first camera position, drawn while the app hydrates. */
+:global(html.js.motion) .cover:not([data-ready], [data-ink]) .sketch {
+  opacity: 1;
+  transform: translateY(72%);
+}
+:global(html.js.motion) .cover:not([data-ready], [data-ink]) .sketch > g { visibility: hidden; }
+:global(html.js.motion) .cover:not([data-ready], [data-ink]) .sketch > path:first-child {
+  transform: scale(calc(1500 / 234), calc(700 / 162)) translate(-633px, -348px);
+  stroke-dasharray: 100;
+  animation: firstStroke 5.8s linear both;
+}
+@media (aspect-ratio < 1) {
+  :global(html.js.motion) .cover:not([data-ready], [data-ink]) .sketch > path:first-child {
+    transform: scale(calc(1500 / 140), calc(700 / 126)) translate(-680px, -360px);
+  }
+}
+@keyframes firstStroke {
+  from { stroke-dashoffset: 99.6; }
+  to { stroke-dashoffset: 60; }
+}
+
+@media (max-aspect-ratio: 6/5) {
+  .cover { --name-height: 43%; --text-height: max(18%, 8rem); }
+  .sketch { width: 130%; height: 63%; }
+}
+@media (max-aspect-ratio: 3/4), (max-width: 640px) {
+  .cover { --name-height: 38%; --text-height: max(22%, 9rem); }
+  .sketch { width: 165%; height: min(67%, 100svh - 15rem); }
+  .caption { flex-direction: column-reverse; gap: 0; align-items: flex-start; padding-bottom: 1.2rem; }
+  .caption p { font-size: clamp(1.04rem, 4.65vw, 1.42rem); width: min(98%, 27rem); }
+  .caption button { font-size: .66rem; }
+  .column svg { height: calc(100% - 6px); }
+  .trail { display: none; }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .cover { min-height: 21rem; --name-height: 44%; --text-height: 24%; }
+  .caption { flex-direction: row; align-items: flex-end; padding-bottom: .75rem; }
+  .caption p { font-size: .83rem; width: min(52%, 20rem); }
+  .sketch { width: 100%; height: 49%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .caption { transition: none; }
+  .trail { display: none; }
+}

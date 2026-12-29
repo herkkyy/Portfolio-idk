@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
+import { MotionPathPlugin } from "gsap/MotionPathPlugin";
 import { prefersReducedMotion } from "@/engine/env";
 import type { Lang } from "@/data/types";
 
@@ -25,15 +26,16 @@ let mainSamples: ReturnType<typeof buildRibbonSamples> | undefined;
 let crossSamples: ReturnType<typeof buildRibbonSamples> | undefined;
 
 function buildRibbonSamples(
-  pathEl: SVGPathElement,
+  path: string,
   steps: number,
   baseWidth: number
 ): { pts: SamplePoint[]; cumT: number[] } {
-  const totalLen = Math.max(1, pathEl.getTotalLength());
+  // Measure each curve once instead of traversing the SVG for every ink sample.
+  const curve = MotionPathPlugin.stringToRawPath(path);
+  MotionPathPlugin.cacheRawPathMeasurements(curve, 64);
   const raw: { x: number; y: number }[] = [];
   for (let i = 0; i <= steps; i++) {
-    const pt = pathEl.getPointAtLength((i / steps) * totalLen);
-    raw.push({ x: pt.x, y: pt.y });
+    raw.push(MotionPathPlugin.getPositionOnPath(curve, i / steps));
   }
 
   const pts: SamplePoint[] = [];
@@ -95,8 +97,6 @@ export function InkSignature({
   autoPlay?: boolean;
 }) {
   const wrapRef = useRef<HTMLButtonElement>(null);
-  const mainPathRef = useRef<SVGPathElement>(null);
-  const crossPathRef = useRef<SVGPathElement>(null);
   const [nearby, setNearby] = useState(false);
 
   useEffect(() => {
@@ -114,9 +114,7 @@ export function InkSignature({
   useEffect(() => {
     if (!nearby) return;
     const wrap = wrapRef.current;
-    const mainPath = mainPathRef.current;
-    const crossPath = crossPathRef.current;
-    if (!wrap || !mainPath || !crossPath) return;
+    if (!wrap) return;
 
     const canvas = document.createElement("canvas");
     canvas.className = "signature__ink";
@@ -129,8 +127,8 @@ export function InkSignature({
       return;
     }
 
-    const mainStroke = mainSamples ??= buildRibbonSamples(mainPath, 240, 3.8);
-    const crossStroke = crossSamples ??= buildRibbonSamples(crossPath, 60, 2.9);
+    const mainStroke = mainSamples ??= buildRibbonSamples(SIGNATURE_SVG_PATH, 240, 3.8);
+    const crossStroke = crossSamples ??= buildRibbonSamples(CROSSBAR_PATH, 60, 2.9);
     wrap.classList.add("is-ink");
 
     let scale = 1;
@@ -318,7 +316,6 @@ export function InkSignature({
         fill="none"
       >
         <path
-          ref={mainPathRef}
           className="signature__path"
           d={SIGNATURE_SVG_PATH}
           stroke="currentColor"
@@ -327,7 +324,6 @@ export function InkSignature({
           strokeLinejoin="round"
         />
         <path
-          ref={crossPathRef}
           className="signature__path"
           d={CROSSBAR_PATH}
           stroke="currentColor"

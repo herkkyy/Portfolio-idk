@@ -104,16 +104,16 @@ scenario("Rapid double click yields one navigation and one reader", {}, async (p
   assert.equal(await page.locator("[data-dossier-paper], [data-frozen-rack], [data-extracting]").count(), 0);
 });
 
-scenario("Mobile Hobby reverses an in-progress opening", phone, async (page) => {
+scenario("Mobile Socials reverses an in-progress opening", phone, async (page) => {
   const desk = "/id/about";
-  const album = desk + "/hobby";
+  const album = desk + "/hobby?photo=golf-swing";
   await ready(page, desk);
   await trace(page);
   const trigger = page.locator("#hobby-trigger");
   await trigger.scrollIntoViewIfNeeded();
   const before = await state(page);
   await trigger.tap();
-  await waitFocus(page, "[data-hobby-photo]");
+  await waitFocus(page, "[data-close-hobby]");
   const running = await page.locator("[data-hobby-gallery]").evaluate((el) =>
     el.getAnimations({ subtree: true }).some((animation) => animation.playState === "running"));
   assert.ok(running, "the album should still be opening");
@@ -123,7 +123,7 @@ scenario("Mobile Hobby reverses an in-progress opening", phone, async (page) => 
   await settled(page, desk);
   await page.goForward();
   await page.waitForURL(album);
-  await waitFocus(page, "[data-hobby-photo]");
+  await waitFocus(page, "[data-close-hobby]");
   await page.goBack();
   await waitFocus(page, "#hobby-trigger");
   await settled(page, desk);
@@ -153,7 +153,7 @@ scenario("Ten shelf cycles alternating Escape and browser Back", {}, async (page
     const returned = await state(page);
     assert.equal(returned.path, shelf);
     assert.equal(returned.history, baseline.history + 1);
-    assert.equal(await page.locator("[data-record-emblem] canvas").count(), 1);
+    assert.equal(await page.locator("[data-record-emblem] canvas ~ canvas").count(), 0);
     assert.equal(await page.locator("[data-dossier-paper], [data-frozen-rack], html.lenis-stopped, #veil.is-active").count(), 0);
     if ([1, 5, 10].includes(cycle)) {
       await session.send("HeapProfiler.collectGarbage");

@@ -283,13 +283,13 @@ export function CommandPalette() {
                     </span>
                   </Command.Item>
                   <Command.Item
-                    value="Hobby Hobbies Hobi Photography Golf Billiards Fotografi Biliar"
+                    value="What’s Up On Socials Social Media Media Sosial Hobby Hobbies Hobi Photography Golf Billiards Fotografi Biliar"
                     onSelect={() => go(prefixPath(lang, "/about/hobby"))}
                     className="cmdk-item"
                   >
                     <span className="cmdk-item__num">H</span>
                     <span className="cmdk-item__main">
-                      {lang === "id" ? "Hobi" : "Hobbies"}
+                      {lang === "id" ? "Media sosial" : "What’s up on socials"}
                     </span>
                     <span className="cmdk-item__arrow" aria-hidden="true">↵</span>
                   </Command.Item>

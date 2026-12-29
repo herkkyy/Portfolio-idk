@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { BrandIcon } from "@/components/BrandIcon";
 import { ViewportVideo } from "@/components/ViewportVideo";
@@ -8,15 +8,21 @@ import { useUi } from "@/context/UiContext";
 import { isTouch } from "@/engine/env";
 import { getDictionary, prefixPath } from "@/data/site";
 import type { Lang } from "@/data/types";
+import styles from "./work/Work.module.css";
 
 export function MotionLabView({ lang }: { lang: Lang }) {
   const dict = getDictionary(lang);
   const M = dict.motionlab;
-  const { openReel } = useUi();
+  const { openReel, activeReel, cmdkOpen } = useUi();
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPreviewId(activeId), activeId ? 220 : 0);
+    return () => window.clearTimeout(timer);
+  }, [activeId]);
 
   return (
-    <section className="stage-major" data-ghost-scope="motionlab">
+    <section className="stage-major" data-ghost-scope="motionlab" data-no-pulse>
       <div className="major-inner">
         <div className="major-top">
           <Link href={prefixPath(lang, "/")} className="major-back">
@@ -33,7 +39,7 @@ export function MotionLabView({ lang }: { lang: Lang }) {
         </header>
 
         <div
-          className={`major-rows ${activeId ? "has-active" : ""}`}
+          className={`major-rows ${styles.motionLab} ${activeId ? "has-active" : ""}`}
           onPointerLeave={() => {
             if (!isTouch()) setActiveId(null);
           }}
@@ -108,7 +114,7 @@ export function MotionLabView({ lang }: { lang: Lang }) {
                       height={reel.aspect === "9:16" ? 1280 : 720}
                       sizes="(max-width: 900px) 92vw, 48vw"
                       priority={idx === 0}
-                      paused={!isLit}
+                      paused={!isLit || previewId !== reel.id || !!activeReel || cmdkOpen}
                       className="major-row__video"
                     />
                   </div>

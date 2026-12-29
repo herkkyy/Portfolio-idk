@@ -2,15 +2,15 @@ import type { Metadata } from "next";
 import { HobbyGallery } from "@/components/about/HobbyGallery";
 
 export const metadata: Metadata = {
-  title: "Hobbies",
-  description: "Photographs from the golf course, the billiard table and behind the camera.",
+  title: "What’s up on socials",
+  description: "Seven photographs from Herky and links to Instagram, LinkedIn and GitHub.",
   alternates: {
     canonical: "/about/hobby",
     languages: { en: "/about/hobby", id: "/id/about/hobby" },
   },
   openGraph: {
-    title: "Hobbies",
-    description: "Photographs from the golf course, the billiard table and behind the camera.",
+    title: "What’s up on socials",
+    description: "Seven photographs from Herky and links to Instagram, LinkedIn and GitHub.",
     url: "/about/hobby",
     images: ["/opengraph-image"],
   },

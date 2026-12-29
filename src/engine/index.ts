@@ -1,11 +1,12 @@
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { initScroll, resetScroll, scrollToTarget, startScroll, stopScroll } from "./scroll";
+import { initScroll, releaseBootScroll, resetScroll, scrollToTarget, startScroll, stopScroll } from "./scroll";
 import { initReveals } from "./reveal";
 import { initCursor, initMagnetic } from "./interactions";
 import { runLoader } from "./loader";
 import { playEnter, playLeave, resetVeilSurface } from "./transition";
 import { prefersReducedMotion } from "./env";
+import { waitForFrameRun } from "./frameReady";
 
 export { onScroll, scrollState, scrollToTarget, stopScroll, startScroll } from "./scroll";
 export { resetVeilSurface, setTransition, skipNextVeilEnter } from "./transition";
@@ -82,15 +83,28 @@ export async function boot(setup?: () => void) {
   initCursor();
   setup?.();
   stopScroll();
+  // Let the CSS stroke paint while React finishes mounting the rest of Home.
+  const drawing = document.documentElement.dataset.bootLock === "home";
+  if (drawing) {
+    await waitForFrameRun(250);
+    if (ready || document.documentElement.dataset.veilNav) return;
+  }
   initPage();
-  await runLoader();
-  startScroll();
-  ScrollTrigger.refresh();
+  try {
+    await runLoader();
+  } finally {
+    if (!document.querySelector("[data-portfolio-cover][data-first-visit]:not([data-ready])")) {
+      releaseBootScroll();
+    }
+    startScroll();
+  }
+  if (!drawing) ScrollTrigger.refresh();
   if (intro?.paused()) intro.play();
 }
 
 export async function leave(nextHref?: string) {
   stopScroll();
+  releaseBootScroll();
   await playLeave(nextHref);
 }
 
@@ -106,6 +120,7 @@ export function cleanup() {
 
 export async function enter({ transition = true, scrollTop = true } = {}) {
   if (!booted) return;
+  releaseBootScroll();
   cleanup();
   if (scrollTop) resetScroll();
   initPage();

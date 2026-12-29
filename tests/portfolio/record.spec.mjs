@@ -168,3 +168,25 @@ for (const position of ["top", "middle", "end"]) {
     assert.ok(await focused(page.locator(selected)));
   });
 }
+
+scenario("The sleeve tracks the notch, and the side covers share a vanishing point", {}, async page => {
+  await ready(page, "/record?focus=daspro-sql");
+  const book = page.locator(selected);
+  const box = await book.boundingBox();
+  const offset = () => book.locator("[data-book-sheet]").evaluate(el =>
+    new DOMMatrix(getComputedStyle(el).transform).m41 / el.offsetWidth);
+  const reach = async x => {
+    await page.mouse.move(box.x + box.width * x, box.y + box.height * .52, { steps: 8 });
+    await page.waitForTimeout(760);
+    return offset();
+  };
+  const yaw = await page.locator("[data-book-slug]").evaluateAll(books =>
+    books.map(book => parseFloat(book.style.transform.match(/rotateY\(([-.\d]+)/)[1])));
+  assert.ok(yaw[2] > yaw[4] && yaw[4] > 40 && Math.abs(yaw[3]) < 1);
+  const spine = await page.locator("[data-book-slug] .book-3d__spine").nth(4).boundingBox();
+  assert.ok(spine.width > 8, "A turned book shows the depth of its spine");
+  assert.ok(Math.abs(await reach(.5)) < .03);
+  assert.ok(await reach(.98) > .72);
+  await shot(page, "notch");
+  assert.ok(Math.abs(await reach(.45)) < .03);
+});

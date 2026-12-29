@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { BrandIcon } from "@/components/BrandIcon";
@@ -8,7 +8,7 @@ import { ViewportVideo } from "@/components/ViewportVideo";
 import { getDictionary, prefixPath } from "@/data/site";
 import type { BrandKey, Lang } from "@/data/types";
 import { ProjectField } from "./work/ProjectField";
-import { canBrowse, useWorkTransition } from "./work/workMotion";
+import { canBrowse, createWheelCaption, useWorkTransition } from "./work/workMotion";
 import styles from "./work/Work.module.css";
 
 type ViewMode = "wheel" | "grid" | "list";
@@ -33,6 +33,21 @@ let returnToWork: Selection | null = null;
 function mod(n: number, m: number): number {
   return ((n % m) + m) % m;
 }
+
+const WheelTitle = memo(function WheelTitle({ title }: { title: string }) {
+  const glyphs = Array.from(title);
+  const last = glyphs.length - 1;
+  const spread = Math.min(200, last * 26);
+  return (
+    <span className={styles.letters} style={{ fontSize: `min(1em, ${173 / glyphs.length}cqi)` }}>
+      {glyphs.map((char, i) => (
+        <span key={i} data-letter={char} style={{ animationDelay: `${140 + Math.round(spread * (i / (last || 1)) ** .85)}ms` }}>
+          {char}
+        </span>
+      ))}
+    </span>
+  );
+});
 
 export function WorkIndexView({ lang }: { lang: Lang }) {
   const dict = getDictionary(lang);
@@ -122,6 +137,7 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
 
     const total = items.length;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const caption = createWheelCaption(stage, currentRef.current);
 
     const layoutSlots = () => {
       const vw = window.innerWidth;
@@ -149,6 +165,12 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
         const rel = slotOffset - frac;
         const leftEl = leftRefs.current[slotIdx];
         const rightEl = rightRefs.current[slotIdx];
+        if (leftEl) {
+          const focus = Math.min(1, Math.abs(rel)) * .9;
+          const speed = Math.min(1, Math.abs(vel) * 9) * 1.1;
+          const blur = compact || motion.matches ? 0 : Math.round((focus + speed) * 8) / 8;
+          leftEl.style.filter = blur ? `blur(${blur}px)` : "";
+        }
 
         if (compact) {
           if (leftEl) {
@@ -209,11 +231,12 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
       const prev = currentRef.current;
       const delta = targetRef.current - prev;
       const settled = motion.matches || Math.abs(delta) < 0.0001;
-      currentRef.current = settled ? targetRef.current : prev + delta * (1 - 0.895 ** frames);
+      currentRef.current = settled ? targetRef.current : prev + delta * (1 - 0.91 ** frames);
       velRef.current = settled ? 0 : (currentRef.current - prev) / frames;
       layoutSlots();
-      last = settled ? 0 : time;
-      if (!settled) frame = requestAnimationFrame(tick);
+      const moving = caption(currentRef.current, targetRef.current, frames, motion.matches);
+      last = settled && !moving ? 0 : time;
+      if (last) frame = requestAnimationFrame(tick);
     };
 
     const wake = () => {
@@ -308,7 +331,7 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
       window.removeEventListener("pointercancel", onUp);
       window.removeEventListener("keydown", onKey);
     };
-  }, [items.length, mode, stepBy, select]);
+  }, [items, mode, stepBy, select]);
 
   const captureMedia = useWorkTransition(root, mode);
   const changeMode = (next: ViewMode) => {
@@ -341,6 +364,7 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
           ref={stageRef}
           className="wheel-stage"
           data-lenis-prevent
+          data-no-pulse
           onDragStart={(event) => event.preventDefault()}
         >
           <div className="wheel-arc wheel-arc--left">
@@ -409,16 +433,26 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
             })}
           </div>
 
-          <div className="wheel-center">
-            <span className="wheel-counter">
-              N°{active.index} / 0{items.length}
+          <div className={`wheel-center ${styles.center}`}>
+            <span className={`wheel-counter ${styles.window}`} data-caption-lag="0.16">
+              {items.map((item, i) => (
+                <span key={item.href} aria-hidden={i !== activeIdx}>N°{item.index} / 0{items.length}</span>
+              ))}
             </span>
 
-            <h1 className="wheel-title">{active.title}</h1>
+            <h1 className={`wheel-title ${styles.window} ${styles.headline}`} aria-label={active.title} data-caption-lag="0.12">
+              {items.map((item, i) => (
+                <span key={item.href} aria-hidden={i !== activeIdx}><WheelTitle title={item.title} /></span>
+              ))}
+            </h1>
 
-            <div className="wheel-chips">
-              <span className="wheel-chip">{active.tags[0]}</span>
-              <span className="wheel-chip">{active.year}</span>
+            <div className={styles.window} data-caption-lag="0.095">
+              {items.map((item, i) => (
+                <span key={item.href} className="wheel-chips" aria-hidden={i !== activeIdx}>
+                  <span className="wheel-chip">{item.tags[0]}</span>
+                  <span className="wheel-chip">{item.year}</span>
+                </span>
+              ))}
             </div>
 
             <div className="wheel-actions">
@@ -431,9 +465,15 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
                 ‹
               </button>
 
-              <Link href={active.href} className="wheel-open-btn">
-                <span className="roll-text" data-text={active.cta}>
-                  <span>{active.cta}</span>
+              <Link href={active.href} className="wheel-open-btn" aria-label={active.cta}>
+                <span className={styles.window} data-caption-lag="0.075">
+                  {items.map((item, i) => (
+                    <span key={item.href} aria-hidden={i !== activeIdx}>
+                      <span className="roll-text" data-text={item.cta}>
+                        <span>{item.cta}</span>
+                      </span>
+                    </span>
+                  ))}
                 </span>
               </Link>
 
@@ -502,6 +542,7 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
           event.currentTarget.querySelector<HTMLElement>(`#mode-${next}`)?.focus();
         }}
       >
+        <span aria-hidden="true" className={styles.indicator} />
         {modes.map((value) => (
           <button
             key={value}

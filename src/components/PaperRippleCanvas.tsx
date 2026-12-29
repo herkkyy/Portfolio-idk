@@ -1,6 +1,7 @@
 "use client";
 
 import { createRenderer } from "@/engine/graphics";
+import { afterHomeCover } from "@/engine/afterHomeCover";
 
 import { useEffect, useRef } from "react";
 import { gsap } from "gsap";
@@ -26,28 +27,25 @@ uniform vec2 uSplat;
 uniform vec2 uDir;
 uniform float uForce;
 uniform float uFrame;
+uniform vec2 uTexel;
+uniform float uShift;
 
 void main() {
-  vec4 prev = texture2D(tPrev, vUv);
-  vec2 vel = (prev.xy * 2.0 - 1.0) * pow(0.94, uFrame);
-  float energy = prev.z * pow(0.937, uFrame);
-
-  if (uForce > 0.001) {
-    float aspect = uRes.x / max(uRes.y, 1.0);
-    vec2 p = vUv - uSplat;
-    p.x *= aspect;
-
-    vec2 fwd = length(uDir) > 0.001 ? normalize(uDir) : vec2(1.0, 0.0);
-    vec2 perp = vec2(-fwd.y, fwd.x);
-    float along = dot(p, fwd) / 0.14;
-    float across = dot(p, perp) / 0.08;
-    float falloff = exp(-(along * along + across * across) * 2.25);
-
-    vel = clamp(vel + uDir * (falloff * uForce * 0.68), vec2(-1.0), vec2(1.0));
-    energy = clamp(energy + falloff * uForce * 0.88, 0.0, 1.0);
+  vec2 uv = vUv - vec2(0.0, uShift);
+  float previous = texture2D(tPrev, uv).r;
+  float bleed = texture2D(tPrev, uv + vec2(uTexel.x, 0.0)).r
+              + texture2D(tPrev, uv - vec2(uTexel.x, 0.0)).r
+              + texture2D(tPrev, uv + vec2(0.0, uTexel.y)).r
+              + texture2D(tPrev, uv - vec2(0.0, uTexel.y)).r;
+  float energy = mix(previous, bleed * .25, 1.0 - pow(.4, uFrame)) * pow(.94, uFrame);
+  if (uForce > 0.0) {
+    vec2 p = (vUv - uSplat) * vec2(uRes.x / uRes.y, 1.0);
+    vec2 dir = uDir / max(length(uDir), .001);
+    vec2 delta = p - .65 * dot(p, dir) * dir;
+    float radius = .085 * (1.0 + .15 * uForce);
+    energy += .1 * uFrame * uForce * exp(-dot(delta, delta) / (radius * radius));
   }
-
-  gl_FragColor = vec4(vel * 0.5 + 0.5, energy, 1.0);
+  gl_FragColor = vec4(min(energy, 1.0), 0.0, 0.0, 1.0);
 }
 `;
 
@@ -67,81 +65,45 @@ float hash12(vec2 p) {
   return fract((p3.x + p3.y) * p3.z);
 }
 
-float vnoise2(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  float a = hash12(i);
-  float b = hash12(i + vec2(1.0, 0.0));
-  float c = hash12(i + vec2(0.0, 1.0));
-  float d = hash12(i + vec2(1.0, 1.0));
-  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}
+uniform float uScroll;
+uniform float uPitch;
 
-float ringEnergy(vec2 px, vec3 r, float maxRad, float caustic) {
-  if (r.z < 0.0 || r.z > 1.0) return 0.0;
-  float prog = 1.0 - pow(1.0 - r.z, 2.3);
-  float rad = prog * maxRad;
-  float d = length(px - r.xy) + (caustic - 0.5) * 24.0;
-
-  float front = exp(-pow((d - rad) / 20.0, 2.0));
-  float secondWave = exp(-pow((d - (rad - 64.0)) / 16.0, 2.0)) * 0.45 * step(68.0, rad);
-  float tailSpan = max(48.0, rad * 0.34);
-  float tail = smoothstep(rad - tailSpan, rad, d) * step(d, rad) * 0.28;
-
-  float fade = (1.0 - smoothstep(0.55, 1.0, r.z)) * smoothstep(0.0, 0.035, r.z);
-  return (front + secondWave + tail) * fade;
+float waveAt(vec2 p, vec3 ring) {
+  if (ring.z < 0.0) return 0.0;
+  float reach = length(max(ring.xy, uRes - ring.xy)) / uRes.y + .08;
+  float radius = ring.z * (2.0 - ring.z) * reach;
+  float gap = radius - distance(p, ring.xy) / uRes.y;
+  float crest = exp(-400.0 * gap * gap);
+  float tail = step(0.0, gap) * (1.0 - smoothstep(0.0, .28, gap));
+  float fade = max(0.0, (ring.z - .7) / .3);
+  return .85 * (crest + .14 * tail) * (1.0 - fade * fade);
 }
 
 void main() {
-  vec2 px = vec2(vUv.x * uRes.x, (1.0 - vUv.y) * uRes.y);
-  vec4 wk = texture2D(tWake, vUv);
-  vec2 wakeVel = wk.xy * 2.0 - 1.0;
-  float wakeAmt = wk.z;
-
+  vec2 screen = vec2(vUv.x, 1.0 - vUv.y) * uRes;
+  mat2 lattice = mat2(.70710678, -.70710678, .70710678, .70710678);
+  vec2 grid = lattice * (screen + vec2(0.0, uScroll)) / uPitch;
+  vec2 local = fract(grid) - .5;
   gl_FragColor = vec4(0.0);
-  if (wakeAmt < 0.04 && uHasRing < 0.5) return;
-  vec2 sp = px + wakeVel * 18.0;
+  if (dot(local, local) > .13) return;
 
-  float caustic =
-    vnoise2(sp * 0.015) * 0.65 + vnoise2(sp * 0.044 + 11.7) * 0.35;
-
-  float maxRad = length(uRes) * 0.86;
-  float wave = 0.0;
-  for (int i = 0; i < 6; i++) {
-    wave += ringEnergy(px, uRings[i], maxRad, caustic);
+  // Sample once at each cell's center so a passing wave switches the whole dot together.
+  vec2 center = screen - (local * lattice) * uPitch;
+  vec2 uv = center / uRes;
+  float energy = texture2D(tWake, vec2(uv.x, 1.0 - uv.y)).r;
+  if (uHasRing > .5) {
+    for (int i = 0; i < 6; i++) energy += waveAt(center, uRings[i]);
   }
-
-  float wakeCloud = wakeAmt * (0.38 + 0.72 * caustic);
-  float plume = clamp(wave * (0.64 + 0.48 * caustic) + wakeCloud * 0.62, 0.0, 1.25);
-
-  if (plume > 0.008) {
-    float pitch = 4.6;
-    mat2 rot45 = mat2(0.70710678, -0.70710678, 0.70710678, 0.70710678);
-    vec2 rpx = rot45 * sp;
-    vec2 cell = floor(rpx / pitch);
-    vec2 local = fract(rpx / pitch) - 0.5;
-    float cellRand = hash12(cell);
-
-    // Thresholded micro-stipple breaking outer wake cleanly into print dots
-    float threshold = 0.09 + cellRand * 0.46;
-    float strength = smoothstep(threshold * 0.45, threshold + 0.44, plume);
-
-    if (strength > 0.01) {
-      float dotRad = mix(0.10, 0.36, strength);
-      float dist = length(local);
-      float dotMask = 1.0 - smoothstep(dotRad - 0.08, dotRad + 0.06, dist);
-
-      vec3 dotInk = mix(vec3(0.13, 0.13, 0.14), vec3(0.86, 0.85, 0.82), uDark);
-      float peakAlpha = mix(0.38, 0.48, uDark);
-      gl_FragColor = vec4(dotInk, dotMask * peakAlpha * strength);
-    }
-  }
-
+  if (energy < .06 + .85 * hash12(floor(grid))) return;
+  float ink = 1.0 - smoothstep(.27, .36, length(local));
+  vec3 color = mix(vec3(.13, .13, .14), vec3(.86, .85, .82), uDark);
+  gl_FragColor = vec4(color, ink * mix(.38, .48, uDark));
 }
 `;
 
-const RING_LIFE = 2000;
+const RING_LIFE = 1900;
+const PARALLAX = .06;
+const bufferSize = (size: number) => Math.max(8, Math.ceil(size / 8));
 
 export function PaperRippleCanvas() {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -155,6 +117,7 @@ export function PaperRippleCanvas() {
     let startTimer: ReturnType<typeof setTimeout> | null = null;
 
     const mountShader = async () => {
+      if (prefersReducedMotion()) return;
       try {
         const {
           Renderer,
@@ -168,8 +131,9 @@ export function PaperRippleCanvas() {
         if (disposed || !host.isConnected) return;
 
         const touchMode = isTouch();
+        const dpr = Math.min(window.devicePixelRatio || 1, touchMode ? 1 : window.innerWidth > 1920 ? 1.25 : 1.5);
         const renderer = createRenderer(Renderer, {
-          dpr: Math.min(window.devicePixelRatio || 1, touchMode ? 1 : 1.5),
+          dpr,
           alpha: true,
           premultipliedAlpha: false,
           antialias: false,
@@ -184,8 +148,8 @@ export function PaperRippleCanvas() {
         host.appendChild(gl.canvas);
 
         const geo = new Triangle(gl);
-        let fboW = Math.max(64, Math.round(window.innerWidth * 0.25));
-        let fboH = Math.max(64, Math.round(window.innerHeight * 0.25));
+        let fboW = bufferSize(window.innerWidth);
+        let fboH = bufferSize(window.innerHeight);
 
         let rtA = new RenderTarget(gl, {
           width: fboW,
@@ -204,12 +168,6 @@ export function PaperRippleCanvas() {
           magFilter: gl.LINEAR,
         });
 
-        gl.clearColor(0.5, 0.5, 0.0, 1.0);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, rtA.buffer);
-        gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, rtB.buffer);
-        gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.clearColor(0, 0, 0, 0);
 
         const isDarkNow = () =>
@@ -227,6 +185,8 @@ export function PaperRippleCanvas() {
             uDir: { value: new Vec2(0, 0) },
             uForce: { value: 0 },
             uFrame: { value: 1 },
+            uTexel: { value: new Vec2(1 / fboW, 1 / fboH) },
+            uShift: { value: 0 },
           },
         });
         const wakeMesh = new Mesh(gl, { geometry: geo, program: wakeProgram });
@@ -234,6 +194,7 @@ export function PaperRippleCanvas() {
         const ringVecs = Array.from({ length: 6 }, () => new Vec3(0, 0, -1));
         const ringStarts = new Float64Array(6).fill(-1e9);
         let ringCursor = 0;
+        let lastRing = -Infinity;
 
         const compProgram = new Program(gl, {
           vertex: VERT,
@@ -246,6 +207,8 @@ export function PaperRippleCanvas() {
             uDark: { value: isDarkNow() },
             uRings: { value: ringVecs },
             uHasRing: { value: 0 },
+            uPitch: { value: 6 / dpr },
+            uScroll: { value: 0 },
           },
         });
         const compMesh = new Mesh(gl, { geometry: geo, program: compProgram });
@@ -256,7 +219,8 @@ export function PaperRippleCanvas() {
         let lastActivity = lastFrameTime;
         let awake = false;
 
-        let ptr = { x: -1, y: -1, ready: false };
+        let scroll = window.scrollY * PARALLAX;
+        let ptr = { x: -1, y: -1, time: 0, ready: false };
         let pendingForce = 0;
         let pendingSplatX = -2;
         let pendingSplatY = -2;
@@ -270,8 +234,9 @@ export function PaperRippleCanvas() {
           wakeProgram.uniforms.uRes.value.set(w, h);
           compProgram.uniforms.uRes.value.set(w, h);
 
-          fboW = Math.max(64, Math.round(w * 0.25));
-          fboH = Math.max(64, Math.round(h * 0.25));
+          fboW = bufferSize(w);
+          fboH = bufferSize(h);
+          wakeProgram.uniforms.uTexel.value.set(1 / fboW, 1 / fboH);
           rtA.setSize(fboW, fboH);
           rtB.setSize(fboW, fboH);
         };
@@ -290,16 +255,24 @@ export function PaperRippleCanvas() {
           }
           compProgram.uniforms.uDark.value = currentDark;
 
+          const frames = Math.min(3, dt * 60);
+          const follow = 1 - Math.pow(.86, frames);
+          pendingSplatX += (ptr.x - pendingSplatX) * follow;
+          pendingSplatY += (ptr.y - pendingSplatY) * follow;
+          const nextScroll = window.scrollY * PARALLAX;
+          wakeProgram.uniforms.uShift.value = (nextScroll - scroll) / window.innerHeight;
+          scroll = nextScroll;
+          compProgram.uniforms.uScroll.value = scroll;
           wakeProgram.uniforms.tPrev.value = rtA.texture;
           wakeProgram.uniforms.uSplat.value.set(pendingSplatX, pendingSplatY);
           wakeProgram.uniforms.uDir.value.set(pendingDirX, pendingDirY);
-          wakeProgram.uniforms.uFrame.value = dt * 60;
+          wakeProgram.uniforms.uFrame.value = frames;
           wakeProgram.uniforms.uForce.value = pendingForce;
           renderer.render({ scene: wakeMesh, target: rtB });
           const tmp = rtA;
           rtA = rtB;
           rtB = tmp;
-          pendingForce *= Math.pow(0.48, dt * 60);
+          pendingForce *= Math.pow(.82, frames);
           if (pendingForce < 0.004) pendingForce = 0;
 
           let activeRings = 0;
@@ -324,7 +297,9 @@ export function PaperRippleCanvas() {
             now - lastActivity > 1100 &&
             awake
           ) {
-            gl.clearColor(0, 0, 0, 0);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, rtA.buffer);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
             gl.clear(gl.COLOR_BUFFER_BIT);
             awake = false;
             gsap.ticker.remove(tick);
@@ -335,43 +310,53 @@ export function PaperRippleCanvas() {
           lastActivity = performance.now();
           if (!awake && !disposed && !document.hidden && !prefersReducedMotion()) {
             lastFrameTime = lastActivity;
+            scroll = window.scrollY * PARALLAX;
             awake = true;
             gsap.ticker.add(tick);
           }
         };
 
         const onMove = (e: PointerEvent) => {
+          if (e.target instanceof Element && e.target.closest("[data-portfolio-cover], [data-no-wake]")) {
+            ptr.ready = false;
+            return;
+          }
           const w = Math.max(1, window.innerWidth);
           const h = Math.max(1, window.innerHeight);
           const nx = e.clientX / w;
           const ny = 1 - e.clientY / h;
+          if (!ptr.ready || !awake) {
+            pendingSplatX = nx;
+            pendingSplatY = ny;
+          }
           if (ptr.ready) {
-            const dx = nx - ptr.x;
-            const dy = ny - ptr.y;
-            const speed = Math.hypot(dx, dy);
-            if (speed > 0.0009) {
-              pendingSplatX = nx;
-              pendingSplatY = ny;
-              pendingDirX = Math.max(-1, Math.min(1, dx * 20));
-              pendingDirY = Math.max(-1, Math.min(1, -dy * 20));
-              pendingForce = Math.min(1.0, speed * 32);
+            const dx = (nx - ptr.x) * w;
+            const dy = (ny - ptr.y) * h;
+            const distance = Math.hypot(dx, dy);
+            if (distance > .5) {
+              const speed = distance / Math.max(1, e.timeStamp - ptr.time);
+              pendingDirX += (dx / distance - pendingDirX) * .2;
+              pendingDirY += (dy / distance - pendingDirY) * .2;
+              pendingForce = Math.min(.35, pendingForce + speed * .05);
               wakeLoop();
             }
           }
-          ptr = { x: nx, y: ny, ready: true };
+          ptr = { x: nx, y: ny, time: e.timeStamp, ready: true };
         };
 
         const onDown = (e: PointerEvent) => {
           const target = e.target as Element | null;
+          const now = performance.now();
           if (
+            e.button !== 0 || now - lastRing < 150 ||
             target?.closest(
-              "a, button, input, select, textarea, summary, [role='button'], [data-handle], [data-no-pulse]"
+              "a, button, input, select, textarea, label, summary, [role='button'], [data-handle], [data-no-pulse], [data-lab], [data-portfolio-cover]"
             )
           ) {
             return;
           }
           ringVecs[ringCursor].set(e.clientX, e.clientY, 0.001);
-          ringStarts[ringCursor] = performance.now();
+          lastRing = ringStarts[ringCursor] = now;
           ringCursor = (ringCursor + 1) % 6;
           wakeLoop();
         };
@@ -459,10 +444,11 @@ export function PaperRippleCanvas() {
       startTimer = setTimeout(onDone, 2800);
     };
 
-    waitVeilAndBoot();
+    const cancelMount = afterHomeCover(waitVeilAndBoot, 520);
 
     return () => {
       disposed = true;
+      cancelMount?.();
       removeVeilListener?.();
       if (startTimer) clearTimeout(startTimer);
       cleanupFn?.();

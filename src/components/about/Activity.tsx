@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { getExperienceDossierBooks, type DossierSlug } from "@/data/dossiers";
 import { SITE_META } from "@/data/site";
 import type { Lang } from "@/data/types";
@@ -82,10 +82,11 @@ function Contributions({ lang }: { lang: Lang }) {
         ? `${total} ${label} · ${days[0].date} – ${days[days.length - 1].date}`
         : id ? "Belum ada kontribusi pada periode ini." : "No contributions in this period."}</p>
       {!!days.length && <div className={styles.days}>
-        {days.map(({ date, count }) => {
+        {days.map(({ date, count }, index) => {
           const description = `${date} · ${count} ${label}`;
           return <i key={date} title={description} data-day={date} data-count={count}
-            style={{ opacity: count ? Math.min(.46 + Math.log2(count) * .15, 1) : .14 }}>
+            style={{ opacity: count ? Math.min(.46 + Math.log2(count) * .15, 1) : .14,
+              "--delay": `${Math.floor(index / 7) * 8 + index % 7 * 15}ms` } as CSSProperties}>
             <span className="sr-only">{description}</span>
           </i>;
         })}
@@ -116,10 +117,11 @@ export function Activity({ lang, focused }: { lang: Lang; focused: boolean }) {
             <button key={name} type="button" aria-pressed={focused && index === selected}
               onClick={() => setSelected(index)}>
               <span>{name}</span>
-              {months.map(({ value, label }) => {
+              {months.map(({ value, label }, col) => {
                 const active = periods.some(([start, end]) => value >= start && value <= end);
                 const date = label[id ? 1 : 0];
-                return <i key={value} data-month={value} data-active={active} title={name + " · " + date}>
+                return <i key={value} data-month={value} data-active={active}
+                  style={{ "--delay": `${col * 9 + index * 16}ms` } as CSSProperties} title={name + " · " + date}>
                   {active && <span className="sr-only">{date} </span>}
                 </i>;
               })}

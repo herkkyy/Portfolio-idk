@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { gsap } from "gsap";
 import { isTouch, prefersReducedMotion } from "@/engine/env";
 import { onVeilReveal } from "@/engine/veil";
-import { getDictionary } from "@/data/site";
 import { useUi } from "@/context/UiContext";
 import type { Lang } from "@/data/types";
 
@@ -232,7 +231,6 @@ export function AssistantCursors() {
 
     const lang: Lang =
       pathname === "/id" || pathname.startsWith("/id/") ? "id" : "en";
-    const dict = getDictionary(lang);
     const basePath =
       pathname === "/id"
         ? "/"
@@ -355,82 +353,6 @@ export function AssistantCursors() {
       }, holdMs);
     };
 
-    let drawing = false;
-    const frame = document.querySelector<HTMLElement>(".hero-intro-frame");
-    const handle = document.querySelector<HTMLElement>(".build-handle--se");
-    const statement = document.querySelector<HTMLElement>(".hero-statement");
-    const stroke = document.querySelector<SVGPathElement>(".hero-underline path");
-    const length = stroke?.getTotalLength() ?? 0;
-    const drawEase = gsap.parseEase("power2.inOut");
-    const point = (i: 0 | 1, x: number, y: number) => {
-      const el = els[i];
-      const ag = agents[i];
-      ag.x = x - 3;
-      ag.y = y - 2;
-      el.style.transform = `translate3d(${ag.x}px,${ag.y}px,0)`;
-      el.style.opacity = "1";
-      el.classList.remove("is-away");
-      el.classList.toggle("is-left", x > window.innerWidth * 0.56);
-      el.classList.toggle("is-above", y > window.innerHeight - 89);
-    };
-
-    const onBuild = (event: Event) => {
-      if (!frame || !handle || !statement || !stroke || isTouch()) return;
-      const p = (event as CustomEvent<{ progress: number }>).detail.progress;
-      if (p === 1 && !frame.closest('[data-ready="true"]')) return;
-      if (p === 1 || window.innerWidth <= 760) {
-        const showHint = drawing && scrollY < 2 && p === 1 && window.innerWidth > 760;
-        drawing = false;
-        for (const agent of agents) agent.mode = resolveIdleMode();
-        if (showHint) {
-          setSay(0, dict.hero.ghostSayDone);
-          later(() => setSay(0, null), 1550);
-        }
-        return;
-      }
-      drawing = true;
-      const grip = handle.getBoundingClientRect();
-      let x = grip.left + grip.width / 2;
-      let y = grip.top + grip.height / 2;
-      if (p < 0.30) {
-        const bounds = frame.getBoundingClientRect();
-        const progress = drawEase(Math.min(1, p / 0.19));
-        const move = drawEase(Math.max(0, (p - 0.19) / 0.11));
-        const edgeX = bounds.left + bounds.width * progress;
-        const edgeY = bounds.top + bounds.height * progress;
-        x = edgeX + (x - edgeX) * move;
-        y = edgeY + (y - edgeY) * move;
-      }
-      point(0, x, y);
-      if (p < 0.15) return;
-      const matrix = stroke.getScreenCTM();
-      if (!matrix) return;
-      const amount = drawEase(Math.max(0, Math.min(1, (p - 0.64) / 0.27)));
-      const pen = stroke.getPointAtLength(length * amount).matrixTransform(matrix);
-      const label = statement.getBoundingClientRect();
-      const travel = drawEase(Math.max(0, Math.min(1, (p - 0.38) / 0.26)));
-      point(1, label.left + (pen.x - label.left) * travel,
-        label.top + (pen.y - label.top) * travel);
-    };
-    if (basePath === "/") window.addEventListener("rh:hero-progress", onBuild);
-
-    const onHeroHandleSnap = () => {
-      if (basePath !== "/" || window.innerWidth <= 760 || isTouch()) return;
-      const boxEl = document.querySelector<HTMLElement>(".build-box");
-      if (!boxEl) return;
-      agents[0].targetEl = boxEl;
-      agents[0].rx = 0.5;
-      agents[0].ry = 0.98;
-      agents[0].mode = "follow";
-      setSay(0, dict.hero.ghostSayDrag, true);
-      later(() => {
-        setSay(0, null);
-        agents[0].targetEl = null;
-        agents[0].mode = resolveIdleMode();
-      }, 1650);
-    };
-    window.addEventListener("rh:hero-handle-snap", onHeroHandleSnap);
-
     const syncZonePresence = () => {
       if (!routePlan.useGhostsStayZones) return;
       const inZone = isInGhostsStayZone(window.innerHeight);
@@ -452,7 +374,7 @@ export function AssistantCursors() {
     const tick = (timeSec: number, deltaMs: number) => {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      if (drawing || vw <= 760 || isTouch()) return;
+      if (vw <= 760 || isTouch()) return;
 
       const menuDialog = document.getElementById("mobile-menu-overlay");
       const menuVisible = menuDialog
@@ -597,10 +519,8 @@ export function AssistantCursors() {
     return () => {
       disposed = true;
       cancelReveal();
-      window.removeEventListener("rh:hero-progress", onBuild);
       gsap.ticker.remove(tick);
       window.removeEventListener("scroll", onScrollCheck);
-      window.removeEventListener("rh:hero-handle-snap", onHeroHandleSnap);
       observers.forEach((o) => o.disconnect());
       timers.forEach((t) => clearTimeout(t));
     };

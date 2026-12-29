@@ -13,11 +13,47 @@ const state: ScrollState = { y: 0, velocity: 0, progress: 0 };
 
 let initialized = false;
 let stopped = false;
+let bootInput: AbortController | undefined;
 const animateScroll = (time: number) => { lenis?.raf(time * 1000); };
+
+function holdBootScroll() {
+  if (!document.documentElement.dataset.bootLock) return;
+  const controller = bootInput = new AbortController();
+  const options = { capture: true, passive: false, signal: controller.signal };
+  const block = (event: Event) => {
+    if (event.cancelable) event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  window.addEventListener("wheel", event => {
+    if (!event.ctrlKey) block(event);
+  }, options);
+  window.addEventListener("touchmove", event => {
+    if (event.touches.length === 1) block(event);
+  }, options);
+  window.addEventListener("keydown", event => {
+    if (event.altKey || event.metaKey || event.ctrlKey) return;
+    if ((event.target as Element)?.closest?.('input,textarea,[contenteditable="true"]')) return;
+    if (/^(Arrow(Up|Down|Left|Right)|PageUp|PageDown|Home|End| )$/.test(event.key)) block(event);
+  }, options);
+  const timer = window.setTimeout(releaseBootScroll, 18000);
+  controller.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+}
+
+export function releaseBootScroll() {
+  const flags = document.documentElement.dataset;
+  if (!flags.bootLock) return;
+  delete flags.bootLock;
+  window.dispatchEvent(new Event("rh:unlock"));
+  bootInput?.abort();
+  bootInput = undefined;
+  if (!stopped) lenis?.start();
+}
 
 export function initScroll() {
   if (initialized) return;
   initialized = true;
+  holdBootScroll();
+  gsap.ticker.lagSmoothing(200, 33);
   const native = matchMedia("(prefers-reduced-motion: reduce), (hover: none), (pointer: coarse)");
   // The default 250ms debounce can leave the old end of a reader in effect for the next wheel event.
   const measure = () => lenis?.resize();
@@ -44,12 +80,12 @@ function startSmoothing() {
   if (lenis) return;
   removeEventListener("scroll", nativeTick);
   lenis = new Lenis({
-    lerp: 0.12,
+    lerp: 0.1,
     autoRaf: false,
     autoResize: false,
     anchors: false,
   });
-  if (stopped) lenis.stop();
+  if (stopped || document.documentElement.dataset.bootLock) lenis.stop();
   lenis.on("scroll", (l: Lenis) => {
     state.y = l.scroll;
     state.velocity = l.velocity;
@@ -82,7 +118,7 @@ export function stopScroll() {
 }
 export function startScroll() {
   stopped = false;
-  lenis?.start();
+  if (!document.documentElement.dataset.bootLock) lenis?.start();
 }
 
 export function resetScroll() {

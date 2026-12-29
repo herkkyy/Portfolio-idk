@@ -16,6 +16,35 @@ const uniqueLinks = async (page) => {
   await fits(page);
 };
 
+scenario("Wheel captions follow selection without moving the controls", { width: 1024, height: 760 }, async (page) => {
+  await ready(page, "/work");
+  const button = page.locator(".wheel-open-btn");
+  const controls = await button.boundingBox();
+  const title = page.locator(".wheel-title");
+  await page.keyboard.press("ArrowUp");
+  await page.waitForSelector('[data-project="04"]');
+  await title.locator('[data-roll][aria-hidden="false"]').waitFor();
+  await settle(page);
+  assert.equal(await title.innerText(), "CareerCode.id");
+  assert.equal(await button.getAttribute("href"), "/work/careercode");
+  assert.deepEqual(await button.boundingBox(), controls);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.waitForSelector('[data-project="02"]');
+  await title.locator('[data-roll][aria-hidden="false"]').waitFor();
+  await settle(page);
+  assert.equal(await title.innerText(), "Warehouse Track");
+  assert.deepEqual(await button.boundingBox(), controls);
+  await shot(page, "work-wheel");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await title.locator("[data-roll]").waitFor({ state: "detached" });
+  await page.keyboard.press("ArrowDown");
+  await page.waitForSelector('[data-project="03"]');
+  assert.equal(await title.innerText(), "CMS Pelita Bahagia");
+  assert.equal(await title.locator("[data-roll]").count(), 0);
+  assert.deepEqual(await button.boundingBox(), controls);
+});
+
 scenario("Work list follows the pointer and restores keyboard focus", { height: 861 }, async (page) => {
   await ready(page, "/work");
   const tip = page.locator('.sb-ghost.is-saying .sb-ghost__say');
@@ -124,5 +153,25 @@ scenario("Work list touch selects before navigation", { ...phone, width: 320, he
   await uniqueLinks(page);
   await mode(page, "list");
   assert.equal(await page.locator("[data-work-face]").count(), 4);
+  await uniqueLinks(page);
+});
+
+scenario("Work grid bends near the pointer and plays one muted preview", { height: 861 }, async (page) => {
+  await ready(page, "/work");
+  await mode(page, "grid");
+  await settle(page);
+  const card = page.locator("[data-work-current]");
+  const before = await card.boundingBox();
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  await page.waitForFunction(() => {
+    const clips = document.querySelectorAll("#work-panel video");
+    return clips.length === 1 && clips[0].muted && !clips[0].paused && clips[0].currentTime > 0;
+  });
+  assert.ok((await card.boundingBox()).width > before.width + 5);
+  await mode(page, "list");
+  await settle(page);
+  assert.equal(await page.locator(".work-index [inert]").count(), 0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(() => !document.querySelector("#work-panel video"));
   await uniqueLinks(page);
 });

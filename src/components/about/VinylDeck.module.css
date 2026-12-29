@@ -7,6 +7,15 @@
 }
 
 .deck[data-renderer] > div { visibility: hidden; }
+.deck canvas { filter: drop-shadow(.85cqw 3cqw 2cqw #0003); }
+.chassis {
+  position: absolute;
+  inset: 11.48% 11.6%;
+  border-radius: 1.7cqw;
+  background: linear-gradient(122deg, #aaa9a4, #f1f0ed 49%, #bdbcb9);
+  box-shadow: inset 0 0 0 .9cqw #232323, 0 1.8cqw #171719, .4cqw 3.2cqw 3cqw #0005;
+  transform: var(--desk-angle);
+}
 
 .disc, .disc span, .pivot {
   position: absolute;
@@ -17,7 +26,7 @@
 }
 
 .disc {
-  width: 55.2%;
+  width: 58%;
   left: 1.5%;
   top: 2.5%;
   background:
@@ -39,7 +48,7 @@
 .pivot {
   width: 8%;
   left: 83%;
-  top: 9%;
+  top: 11%;
   background: radial-gradient(#222 10%, #eee 15%, #333 51%, #111 55%);
 }
 .pivot::after {

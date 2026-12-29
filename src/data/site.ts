@@ -1,7 +1,7 @@
 import type { Lang, SiteDictionary } from "./types";
 
 export const SITE_META = {
-  url: "https://rizkyherly.vercel.app",
+  url: `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || "rizkyherly.vercel.app"}`,
   name: "Rizky Ananda Herly",
   wordmark: "herky.",
   fullWordmark: "RIZKY HERLY",

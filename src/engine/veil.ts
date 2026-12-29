@@ -5,6 +5,7 @@ export interface VeilState {
   uBot: number;
   seed: number;
   active: boolean;
+  navRevealed: boolean;
 }
 
 export const veilState: VeilState = {
@@ -12,6 +13,7 @@ export const veilState: VeilState = {
   uBot: -0.12,
   seed: 1.7,
   active: true,
+  navRevealed: false,
 };
 
 let wakeRenderer: (() => void) | null = null;
@@ -89,7 +91,7 @@ export function onVeilReveal(callback: () => void) {
     cancel();
     callback();
   };
-  if (!veilState.active || veilState.uBot >= VEIL_TIMINGS.revealThreshold) {
+  if (!veilState.active || veilState.navRevealed || veilState.uBot >= VEIL_TIMINGS.revealThreshold) {
     timer = window.setTimeout(run, 0);
   } else {
     window.addEventListener("rh:veil-reveal", run, { once: true });

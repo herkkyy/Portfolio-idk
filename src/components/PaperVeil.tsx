@@ -1,6 +1,9 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+import { routeBadgeForPath } from "./LogoOdometer";
 import { createRenderer } from "@/engine/graphics";
+import { afterHomeCover } from "@/engine/afterHomeCover";
 
 import { useEffect, useRef } from "react";
 import { prefersReducedMotion } from "@/engine/env";
@@ -114,7 +117,7 @@ void main() {
   float grain = (hash12(floor(px * 0.5)) - 0.5) * 0.022;
   float fiberLift = (fiberTex.r - 0.5) * 0.020;
   float vCrease = (exp(-pow((px.x - uRes.x * 0.50) * 0.85, 2.0)) - exp(-pow((px.x - uRes.x * 0.50 - 1.5) * 0.85, 2.0))) * 0.016;
-  vec3 baseStock = mix(vec3(0.098, 0.098, 0.106), vec3(0.847, 0.839, 0.816), uLight);
+  vec3 baseStock = mix(vec3(0.098, 0.098, 0.106), vec3(0.737, 0.729, 0.718), uLight);
   vec3 stock = baseStock + grain + fiberLift + vCrease;
   gl_FragColor = vec4(stock, 1.0);
 }
@@ -174,6 +177,8 @@ function buildFiberCanvas(): HTMLCanvasElement {
 }
 
 export function PaperVeil() {
+  const path = usePathname();
+  const label = routeBadgeForPath(path, path.startsWith("/id/") ? "id" : "en");
   const hostRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -183,7 +188,8 @@ export function PaperVeil() {
     let disposed = false;
     let cleanupFn: (() => void) | undefined;
 
-    (async () => {
+    const mountShader = async () => {
+      if (prefersReducedMotion()) return;
       try {
         const { Renderer, Program, Mesh, Triangle, Texture, Vec2 } =
           await import("ogl");
@@ -292,10 +298,13 @@ export function PaperVeil() {
       } catch {
         markVeilReady();
       }
-    })();
+    };
+
+    const cancelMount = afterHomeCover(mountShader, 180);
 
     return () => {
       disposed = true;
+      cancelMount?.();
       cleanupFn?.();
     };
   }, []);
@@ -321,7 +330,7 @@ export function PaperVeil() {
         <div className="veil-boot" data-veil-boot>
           <div className="veil-boot__mark" data-veil-word>
             <span className="veil-boot__circle">H</span>
-            <span className="veil-boot__box">R</span>
+            <span className="veil-boot__box">{label}</span>
           </div>
 
           <div className="veil-boot__travel" data-veil-travel>

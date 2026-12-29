@@ -74,11 +74,11 @@ function freeModel(model: Group) {
   }
 }
 
-export function createEmblemRenderer(context: WebGL2RenderingContext) {
+export function createEmblemRenderer(context: WebGL2RenderingContext, slots: number) {
   const canvas = context.canvas as HTMLCanvasElement;
   const renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true });
   const scene = new Scene();
-  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+  const camera = new OrthographicCamera(-1, slots * 2 - 1, 1, -1, 0.1, 10);
   camera.position.z = 4;
   const key = new DirectionalLight(0xfff8ee, 2.85);
   key.position.set(-2.2, 2.9, 4.1);
@@ -86,26 +86,26 @@ export function createEmblemRenderer(context: WebGL2RenderingContext) {
   edge.position.set(2, 1.6, -0.8);
   scene.add(new AmbientLight(0xffffff, 0.83), key, edge);
 
-  let model: Group | undefined;
-  let name = "";
-  const models = new Map<string, Group>();
+  const models = new Map<number, Group>();
 
   return {
-    setModel(id: string, svg: string) {
-      if (id === name) return;
-      const next = models.get(id) ?? createModel(id, svg);
-      models.set(id, next);
-      if (model) scene.remove(model);
-      model = next;
-      name = id;
+    add(slot: number, id: string, svg: string) {
+      const model = createModel(id, svg);
+      model.position.x = slot * 2;
+      models.set(slot, model);
       scene.add(model);
     },
     resize(size: number) {
-      if (canvas.width !== size || canvas.height !== size) renderer.setSize(size, size, false);
+      if (canvas.height !== size || canvas.width !== size * slots) renderer.setSize(size * slots, size, false);
     },
-    render(angle: number) {
-      if (!model) return;
-      model.rotation.set(0.15, angle - 0.2, 0);
+    render(angle: number, visible: Set<number>) {
+      for (const [slot, model] of models) {
+        model.visible = visible.has(slot);
+        if (!model.visible) continue;
+        // Let each mark linger face-on, staggering the edge-on views across the shelf.
+        const phase = angle + (slot % 2 ? -1 : 1) * slot * 0.22;
+        model.rotation.set(0.15, phase - 0.55 * Math.sin(phase) - 0.2, 0);
+      }
       renderer.render(scene, camera);
     },
     dispose() {

@@ -189,3 +189,35 @@
   .activity[data-expanded="true"] { aspect-ratio: auto; }
   .activity[data-expanded="true"] .chart button { min-height: 44px; }
 }
+
+.days {
+  perspective: 480px;
+}
+
+.days i:not([data-count="0"]) {
+  background: #39d353;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .days i, .activity[data-expanded="true"] .chart i {
+    animation: fold .42s cubic-bezier(.2,.8,.2,1) backwards;
+    animation-delay: var(--delay);
+    transform-origin: 50% 0;
+  }
+
+  .roles, .github p, .github a {
+    animation: enter .36s ease-out both;
+  }
+
+  .chart button, .sources button {
+    transition: color .18s, background-color .18s;
+  }
+}
+
+@keyframes fold {
+  from { transform: rotateX(-85deg); }
+}
+
+@keyframes enter {
+  from { opacity: 0; translate: 0 .4rem; }
+}

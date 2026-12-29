@@ -3,6 +3,8 @@ import { prefersReducedMotion } from "./env";
 import { isBootBusy, setVeilMode, syncVeilDom, veilState } from "./veil";
 import { consumeSkipVeilEnter, skipNextVeilEnter } from "./veilBypass";
 import { VEIL_TIMINGS } from "./veilTiming";
+import { pendingCounter } from "./veilCounter";
+import { waitForSurface } from "./frameReady";
 
 export { skipNextVeilEnter };
 
@@ -13,8 +15,11 @@ export type Transition = {
 
 let seedCounter = 2;
 let activeVeilAnim: gsap.core.Animation | null = null;
+let pending: ReturnType<typeof pendingCounter> | undefined;
 
 function killActiveVeilAnim() {
+  pending?.cancel();
+  pending = undefined;
   if (activeVeilAnim) {
     activeVeilAnim.kill();
     activeVeilAnim = null;
@@ -56,6 +61,7 @@ let current: Transition = {
     killActiveVeilAnim();
     document.documentElement.dataset.veilNav = "true";
     setVeilMode("nav");
+    veilState.navRevealed = false;
     seedCounter += 1.37;
     veilState.seed = seedCounter;
     veilState.uTop = 1.08;
@@ -69,11 +75,11 @@ let current: Transition = {
     if (sheet) {
       gsap.killTweensOf(sheet);
       gsap.to(sheet, {
-        scale: 0.965,
+        scale: 0.96,
         y: 10,
         transformOrigin: `50% ${window.innerHeight / 2 - sheet.getBoundingClientRect().top}px`,
-        duration: VEIL_TIMINGS.navCoverDuration * 0.94,
-        ease: "power2.inOut",
+        duration: VEIL_TIMINGS.navCoverDuration,
+        ease: "power1.inOut",
       });
     }
     if (dim) {
@@ -82,8 +88,8 @@ let current: Transition = {
         dim,
         { opacity: 0 },
         {
-          opacity: 0.5,
-          duration: VEIL_TIMINGS.navCoverDuration * 0.92,
+          opacity: 0.55,
+          duration: VEIL_TIMINGS.navCoverDuration * 0.7,
           ease: "power2.inOut",
         }
       );
@@ -93,7 +99,7 @@ let current: Transition = {
     const tw = gsap.to(veilState, {
       uTop: -0.08,
       duration: VEIL_TIMINGS.navCoverDuration,
-      ease: "expo.inOut",
+      ease: "power2.inOut",
       onUpdate: () => {
         syncVeilDom();
         if (!dispatched && veilState.uTop <= 0.14) {
@@ -105,6 +111,8 @@ let current: Transition = {
       },
       onComplete: () => {
         if (activeVeilAnim === tw) activeVeilAnim = null;
+        const root = document.getElementById("veil");
+        if (root) pending = pendingCounter(root);
       },
     });
     activeVeilAnim = tw;
@@ -121,20 +129,17 @@ let current: Transition = {
     syncVeilDom();
     resetRecedeSurface();
 
-    let dispatched = false;
+    veilState.navRevealed = false;
     const tl = gsap.timeline();
     activeVeilAnim = tl;
     tl.to(veilState, {
       uBot: 1.08,
       duration: VEIL_TIMINGS.navUncoverDuration,
-      ease: "expo.inOut",
+      ease: "power2.inOut",
       onUpdate: () => {
         syncVeilDom();
-        if (
-          !dispatched &&
-          veilState.uBot >= VEIL_TIMINGS.revealThreshold
-        ) {
-          dispatched = true;
+        if (!veilState.navRevealed && tl.progress() >= VEIL_TIMINGS.navRevealAt) {
+          veilState.navRevealed = true;
           window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
         }
       },
@@ -144,7 +149,7 @@ let current: Transition = {
       delete document.documentElement.dataset.veilNav;
       resetRecedeSurface();
       syncVeilDom();
-      if (!dispatched) {
+      if (!veilState.navRevealed) {
         window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
       }
     });
@@ -179,9 +184,10 @@ const pick = () => (prefersReducedMotion() ? reduced : current);
 
 export const playLeave = (nextHref?: string) =>
   Promise.resolve(pick().leave(nextHref));
-export const playEnter = () => {
+export const playEnter = async () => {
   if (consumeSkipVeilEnter()) {
     if (!isBootBusy()) {
+      killActiveVeilAnim();
       veilState.active = false;
       delete document.documentElement.dataset.veilNav;
       resetRecedeSurface();
@@ -189,6 +195,17 @@ export const playEnter = () => {
       window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
     }
     return Promise.resolve();
+  }
+  const hold = pending;
+  if (hold) {
+    if (!prefersReducedMotion()) {
+      await waitForSurface(1800);
+      if (pending !== hold) return;
+      await hold.finish();
+      if (pending !== hold) return;
+    }
+    hold.cancel();
+    pending = undefined;
   }
   return Promise.resolve(pick().enter());
 };

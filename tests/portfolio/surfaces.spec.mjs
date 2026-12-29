@@ -6,7 +6,7 @@ scenario("Fallbacks without WebGL and theme inside About", { noGL: true }, async
   await ready(page, "/");
   await page.locator('.hero-section[data-building="false"]').waitFor();
   await page.waitForTimeout(700);
-  const logo = page.locator(".hero-section .fluid-wordmark__dom");
+  const logo = page.locator("[data-kinetic-name]");
   await logo.waitFor();
   assert.ok(await logo.evaluate((el) => el.checkVisibility({ opacityProperty: true })));
   await shot(page, "home-no-webgl");
@@ -42,7 +42,7 @@ scenario("Only the desk and shelf load their own 3D scenes", {}, async (page) =>
   });
   for (const path of ["/", "/about", "/about/hobby", "/record/eisd-practicum", "/record"]) {
     await ready(page, path);
-    if (path === "/record") await page.locator("[data-record-emblem] canvas").waitFor();
+    if (path === "/record") await page.locator(".is-center [data-record-emblem] canvas").waitFor();
     if (path === "/about") await page.locator("[data-renderer] canvas").waitFor();
     await page.waitForTimeout(350);
     await Promise.all(checks);

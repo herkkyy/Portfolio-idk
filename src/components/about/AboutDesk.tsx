@@ -1,13 +1,16 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useUi } from "@/context/UiContext";
 import { getDictionary, SITE_META } from "@/data/site";
 import type { Lang } from "@/data/types";
 import { prefersReducedMotion, startScroll, stopScroll } from "@/engine";
+import { onVeilReveal } from "@/engine/veil";
 import { Postcard, Vinyl, useSpotify } from "./DeskObjects";
+import { holdPiece, makeRoom } from "./deskMotion";
+import { useVinylDeck } from "./VinylDeck";
 import { Activity } from "./Activity";
 import { AboutLetter, type Panel } from "./AboutLetter";
 import styles from "./AboutDesk.module.css";
@@ -16,17 +19,24 @@ type Item = "postcard" | "activity" | "vinyl";
 
 function ObjectTrigger({ label, select }: { label: string; select: () => void }) {
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
-  const release = (event: PointerEvent<HTMLButtonElement>) => {
-    const piece = event.currentTarget.parentElement!;
-    piece.removeAttribute("data-dragging");
-    piece.style.removeProperty("translate");
+  const held = useRef<ReturnType<typeof holdPiece> | null>(null);
+  const release = () => {
+    held.current?.release();
+    held.current = null;
   };
+  useLayoutEffect(() => {
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("blur", release);
+      release();
+    };
+  }, []);
   return (
     <button type="button" data-open-object aria-label={label} aria-haspopup="dialog"
       className={styles.trigger}
       onPointerDown={(event) => {
         drag.current = null;
-        if (event.pointerType !== "mouse" || event.button !== 0) return;
+        if (event.pointerType !== "mouse" || event.button !== 0 || prefersReducedMotion()) return;
         drag.current = { x: event.clientX, y: event.clientY, moved: false };
         event.currentTarget.setPointerCapture(event.pointerId);
       }}
@@ -36,9 +46,8 @@ function ObjectTrigger({ label, select }: { label: string; select: () => void })
         const y = event.clientY - drag.current.y;
         if (Math.hypot(x, y) <= 6 && !drag.current.moved) return;
         drag.current.moved = true;
-        const piece = event.currentTarget.parentElement!;
-        piece.dataset.dragging = "true";
-        piece.style.translate = `${x}px ${y}px`;
+        held.current ??= holdPiece(event.currentTarget);
+        held.current.move(x, y);
       }}
       onLostPointerCapture={release}
       onClick={(event) => {
@@ -56,6 +65,7 @@ export function AboutDesk({ lang }: { lang: Lang }) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const desk = useRef<HTMLElement>(null);
   const spotify = useSpotify(desk, active === "vinyl", album);
+  const attach = useVinylDeck(spotify, album);
   const sheet = useRef<HTMLDivElement>(null);
   const front = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
@@ -75,6 +85,53 @@ export function AboutDesk({ lang }: { lang: Lang }) {
   }
 
   useLayoutEffect(() => {
+    const root = desk.current!;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    if (root.dataset.covered || reduced.matches) return;
+    const arrivals: Animation[] = [];
+    const cancel = onVeilReveal(() => {
+      if (root.dataset.covered || location.hash || scrollY > 1 || reduced.matches) return;
+      const compact = matchMedia("(max-width: 1059px)").matches;
+      root.querySelectorAll<HTMLElement>("[data-slot]").forEach((slot, i) => {
+        const rect = slot.getBoundingClientRect();
+        const x = compact ? 0 : (innerWidth / 2 - rect.left - rect.width / 2) * .35;
+        const y = compact ? innerHeight * .12 : innerHeight - rect.top + 24;
+        const delay = i * 140;
+        const fill = "backwards";
+        arrivals.push(slot.animate([
+          { translate: `${x}px ${y}px`, opacity: compact ? 0 : 1 },
+          { translate: "0 0", opacity: 1 },
+        ], {
+          duration: compact ? 850 : 1150, delay,
+          easing: "cubic-bezier(.16,1,.3,1)", fill,
+        }));
+        if (!compact) {
+          arrivals.push(slot.animate(
+            { rotate: [`${Math.sign(x) * 4}deg`, "0deg"] },
+            { duration: 1035, delay: delay + 100, easing: "cubic-bezier(.22,.61,.36,1)", fill },
+          ), slot.animate(
+            { scale: [1.02, 1] },
+            { duration: 450, delay: delay + 575, easing: "ease-out", fill },
+          ));
+        }
+      });
+    });
+    const finish = () => {
+      cancel();
+      arrivals.splice(0).forEach(animation => animation.cancel());
+    };
+    root.addEventListener("pointerdown", finish, { once: true });
+    root.addEventListener("focusin", finish, { once: true });
+    reduced.addEventListener("change", finish);
+    return () => {
+      finish();
+      root.removeEventListener("pointerdown", finish);
+      root.removeEventListener("focusin", finish);
+      reduced.removeEventListener("change", finish);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
     if (!active) return;
     stopScroll();
     return () => startScroll();
@@ -92,7 +149,10 @@ export function AboutDesk({ lang }: { lang: Lang }) {
   const open = (item: Item) => {
     lastItem.current = item;
     const anchor = slot();
-    if (!active && anchor) anchor.style.height = `${anchor.offsetHeight}px`;
+    if (!active && anchor) {
+      anchor.style.height = `${anchor.offsetHeight}px`;
+      makeRoom(anchor);
+    }
     setActive(item);
   };
   const move = (exiting: boolean) => {
@@ -101,7 +161,8 @@ export function AboutDesk({ lang }: { lang: Lang }) {
     if (!card || !anchor || prefersReducedMotion()) return;
     if (exiting && flight.current?.playState === "running") {
       flight.current.reverse();
-      shade.current?.reverse();
+      if (shade.current?.playState === "running") shade.current.reverse();
+      else backdrop.current?.animate({ opacity: [1, 0] }, { duration: 300, fill: "forwards" });
       return flight.current;
     }
     const rect = anchor.getBoundingClientRect();
@@ -111,11 +172,11 @@ export function AboutDesk({ lang }: { lang: Lang }) {
     const angle = getComputedStyle(anchor).getPropertyValue("--angle");
     const transform = `translate(${x}px, ${y}px) rotate(${angle}) scale(${rect.width / current.width}, ${rect.height / current.height})`;
     const options = {
-      duration: exiting ? 580 : 750,
-      easing: "cubic-bezier(.21,.8,.27,1)",
+      duration: exiting ? 700 : 800,
+      easing: "cubic-bezier(.16,1,.3,1)",
       fill: exiting ? "forwards" as const : "none" as const,
     };
-    shade.current = backdrop.current?.animate({ opacity: exiting ? [1, 0] : [0, 1] }, options) ?? null;
+    shade.current = backdrop.current?.animate({ opacity: exiting ? [1, 0] : [0, 1] }, { duration: 300, easing: "ease-out", fill: options.fill }) ?? null;
     flight.current = card.animate(exiting ? { transform } : { transform: [transform, "none"] }, options);
     return flight.current;
   };
@@ -129,7 +190,7 @@ export function AboutDesk({ lang }: { lang: Lang }) {
       if (prefersReducedMotion()) finish();
       else detail.animate(
         { opacity: 0, transform: "translateY(10svh)" },
-        { duration: 340, easing: "ease-in", fill: "forwards" }
+        { duration: 340, easing: "cubic-bezier(.22,.61,.36,1)", fill: "forwards" }
       ).onfinish = finish;
       return;
     }
@@ -143,7 +204,7 @@ export function AboutDesk({ lang }: { lang: Lang }) {
   const pieces: Record<Item, ReactNode> = {
     postcard: <Postcard lang={lang} open={setPanel} />,
     activity: <Activity lang={lang} focused={active === "activity"} />,
-    vinyl: <Vinyl lang={lang} spotify={spotify} />,
+    vinyl: <Vinyl lang={lang} spotify={spotify} attach={attach} />,
   };
 
   return (

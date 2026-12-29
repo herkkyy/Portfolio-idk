@@ -10,6 +10,7 @@ interface Project {
   tags: [string, string];
   href: string;
   poster: string;
+  video?: string;
   cta: string;
 }
 
@@ -21,8 +22,10 @@ function subscribe(listener: () => void) {
 
 function Preview({ items, active }: { items: Project[]; active: number }) {
   const [loaded, setLoaded] = useState<number[]>([]);
-  const [previous, setPrevious] = useState(active);
-  if (loaded.includes(active) && active !== previous) setPrevious(active);
+  const [frame, setFrame] = useState({ current: active, beneath: active });
+  if (loaded.includes(active) && active !== frame.current) {
+    setFrame({ current: active, beneath: frame.current });
+  }
 
   return (
     <div className={styles.preview} data-preview aria-hidden="true">
@@ -38,7 +41,8 @@ function Preview({ items, active }: { items: Project[]; active: number }) {
             loading="eager"
             fetchPriority={active === index ? "high" : "auto"}
             draggable={false}
-            data-visible={previous === index}
+            data-visible={frame.current === index}
+            data-beneath={frame.beneath === index}
             onLoad={() => setLoaded((ready) => [...ready, index])}
             onError={(event) => {
               event.currentTarget.hidden = true;
@@ -78,6 +82,7 @@ export function ProjectField({ mode, items, active, onSelect, heading }: {
       ref={stage}
       className={`${styles.stage} ${styles[mode]} ${reduced ? styles.calm : styles.loop}`}
       data-lenis-prevent
+      data-no-pulse
       onDragStart={(event) => event.preventDefault()}
     >
       <h1 className="sr-only">{heading}</h1>
@@ -89,6 +94,7 @@ export function ProjectField({ mode, items, active, onSelect, heading }: {
             draggable={false}
             className={`${styles.link} ${grid ? "work-gallery-card" : "work-clean-row"}`}
             data-work-item={index}
+            data-video={item.video}
             aria-label={`${item.title}: ${item.cta}`}
           >
             <span className={styles.face} data-work-face>

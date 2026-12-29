@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { useEffect, useId, useState, type RefObject } from "react";
+import { useEffect, useId, useState, type Ref, type RefObject } from "react";
 import spotifyMark from "simple-icons/icons/spotify.svg";
 import { BrandIcon } from "@/components/BrandIcon";
 import { getDictionary, SITE_META } from "@/data/site";
@@ -107,7 +107,7 @@ export function Postcard({ lang, open }: { lang: Lang; open: (panel: Panel) => v
 }
 
 const spotifyProfile = "https://open.spotify.com/user/31ijqr5vpsguucd246mtirwspacu";
-type Spotify = { status: "playing" | "recent"; track: { title: string; artist: string; url: string } }
+type Spotify = { status: "playing" | "recent"; track: { title: string; artist: string; url: string; art?: string; durationMs?: number; progressMs?: number } }
   | { status: "loading" | "unavailable"; track?: undefined };
 
 export function useSpotify(desk: RefObject<HTMLElement | null>, focused: boolean, hidden: boolean) {
@@ -154,7 +154,7 @@ export function useSpotify(desk: RefObject<HTMLElement | null>, focused: boolean
   return music;
 }
 
-export function Vinyl({ lang, spotify }: { lang: Lang; spotify: Spotify }) {
+export function Vinyl({ lang, spotify, attach }: { lang: Lang; spotify: Spotify; attach: Ref<HTMLDivElement> }) {
   const id = lang === "id";
   const label = {
     playing: id ? "Sedang diputar" : "Now playing",
@@ -165,21 +165,21 @@ export function Vinyl({ lang, spotify }: { lang: Lang; spotify: Spotify }) {
   const { track } = spotify;
   return (
     <div className={styles.vinyl} data-spotify={spotify.status}>
-      <div className={styles.platter}>
-        <VinylDeck playing={spotify.status === "playing"} />
+      <VinylDeck playing={spotify.status === "playing"} attach={attach} />
+      <div data-deck-screen className={styles.screen}>
+        <a className={styles.info} target="_blank" rel="noopener noreferrer" data-no-transition
+          href={track?.url ?? spotifyProfile} data-spotify-link>
+          <Image src={spotifyMark} width={32} height={32} alt="" unoptimized />
+          <span aria-live="polite">
+            <span><span className={styles.service}>Spotify · </span>{label}</span>
+            <strong>{track ? track.title : (id ? "Profil Spotify" : "Spotify profile")}</strong>
+            {track && <span>{track.artist}</span>}
+          </span>
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <path d="M4 16 16 4M5 4h11v11" />
+          </svg>
+        </a>
       </div>
-      <a className={styles.info} target="_blank" rel="noopener noreferrer" data-no-transition
-        href={track?.url ?? spotifyProfile} data-spotify-link>
-        <Image src={spotifyMark} width={32} height={32} alt="" unoptimized />
-        <span aria-live="polite">
-          <span>Spotify · {label}</span>
-          <strong>{track ? track.title : (id ? "Profil Spotify" : "Spotify profile")}</strong>
-          {track && <span>{track.artist}</span>}
-        </span>
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-          <path d="M4 16 16 4M5 4h11v11" />
-        </svg>
-      </a>
     </div>
   );
 }

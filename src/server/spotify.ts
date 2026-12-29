@@ -1,13 +1,31 @@
-type Track = { title: string; artist: string; url: string };
+type Track = {
+  title: string; artist: string; url: string;
+  art?: string; durationMs?: number; progressMs?: number;
+};
+type SpotifyItem = {
+  type?: string; is_local?: boolean; id?: string; name?: string;
+  artists?: { name: string }[]; duration_ms?: number;
+  album?: { images?: { url: string; width: number }[] };
+};
 type Status = { status: "playing" | "recent"; track: Track } | { status: "unavailable" };
 type Observation = { time: number; track: Track };
 
-function publicTrack(item: { type?: string; is_local?: boolean; id?: string; name?: string; artists?: { name: string }[] } | null) {
+function publicTrack(item: SpotifyItem | null, progress?: number) {
   if (!item || item.is_local || item.type !== "track" || !item.name?.trim() ||
       !item.id || !/^[a-zA-Z0-9]{22}$/.test(item.id)) return;
   const artist = item.artists?.map((a) => a.name).filter(Boolean).join(", ");
   if (!artist) return;
-  return { title: item.name, artist, url: "https://open.spotify.com/track/" + item.id };
+  const track: Track = { title: item.name, artist, url: "https://open.spotify.com/track/" + item.id };
+  const images = item.album?.images?.filter(image => /^https:\/\/i\.scdn\.co\/image\/[a-zA-Z0-9]+$/.test(image.url));
+  if (images?.length) track.art = (images.find(image => image.width === 300) ?? images[0]).url;
+  const duration = item.duration_ms;
+  if (duration && Number.isSafeInteger(duration) && duration > 0) {
+    track.durationMs = duration;
+    if (progress !== undefined && Number.isSafeInteger(progress) && progress >= 0 && progress <= duration) {
+      track.progressMs = progress;
+    }
+  }
+  return track;
 }
 
 export function spotifyStatus(clientId: string, refreshToken: string) {
@@ -56,7 +74,7 @@ export function spotifyStatus(clientId: string, refreshToken: string) {
   async function inspect(): Promise<Status> {
     const response = await read("currently-playing");
     const current = response.status === 204 ? null : await response.json();
-    const track = current?.currently_playing_type === "track" && publicTrack(current.item);
+    const track = current?.currently_playing_type === "track" && publicTrack(current.item, current.progress_ms);
     if (track && current.is_playing) {
       observed = { time: Date.now(), track };
       return { status: "playing", track };

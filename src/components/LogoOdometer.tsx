@@ -5,7 +5,7 @@ import { gsap } from "gsap";
 import { prefersReducedMotion } from "@/engine/env";
 import type { Lang } from "@/data/types";
 
-function routeBadgeForPath(rawPath: string, lang: Lang): string {
+export function routeBadgeForPath(rawPath: string, lang: Lang): string {
   const path = (rawPath || "/").split("?")[0].split("#")[0];
   const base =
     path === "/id" ? "/" : path.startsWith("/id/") ? path.slice(3) || "/" : path;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { scrollToTarget } from "@/engine";
@@ -13,6 +13,9 @@ gsap.registerPlugin(ScrollTrigger);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const smooth = (t: number) => t * t * (3 - 2 * t);
+function setLabel(node: HTMLElement | null, value: string) {
+  if (node && node.textContent !== value) node.textContent = value;
+}
 
 export function DecideBand({ dict }: { dict: SiteDictionary }) {
   const trackRef = useRef<HTMLElement>(null);
@@ -34,10 +37,22 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
   const [activeStage, setActiveStage] = useState(0);
   const activeStageRef = useRef(0);
 
+  useEffect(() => {
+    const selection = selRef.current;
+    if (!selection) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { inlineSize, blockSize } = entry.borderBoxSize[0];
+      if (inlineSize > 0) {
+        setLabel(dimBadgeRef.current, `${Math.round(inlineSize)} × ${Math.round(blockSize)}`);
+      }
+    });
+    observer.observe(selection, { box: "border-box" });
+    return () => observer.disconnect();
+  }, []);
+
   const applyProgress = useCallback(
     (p: number) => {
       const board = boardRef.current;
-      const sel = selRef.current;
       const sent = sentenceRef.current;
       const keyEl = keyRef.current;
       const uPath = uPathRef.current;
@@ -66,31 +81,15 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
       board.style.backgroundColor = s4 > 0.35 ? "#f3f0e7" : "#ffffff";
       keyEl.style.color = s4 > 0.15 ? "#3a1fff" : "#121212";
 
-      const totalLen = uPath.getTotalLength() || 240;
-      uPath.style.strokeDasharray = String(totalLen);
-      uPath.style.strokeDashoffset = String(totalLen * (1 - s5));
+      uPath.style.strokeDashoffset = String(1 - s5);
       uPath.style.opacity = s5 > 0.02 ? "1" : "0";
 
-      if (valSizeRef.current)
-        valSizeRef.current.textContent = `${Math.round(fs)}`;
-      if (valWeightRef.current) valWeightRef.current.textContent = String(wght);
-      if (valTrackRef.current)
-        valTrackRef.current.textContent = `${(ls * 100).toFixed(1)}%`;
-      if (valLeadRef.current)
-        valLeadRef.current.textContent = `${Math.round(lh * 100)}%`;
-      if (valAccentRef.current)
-        valAccentRef.current.textContent = s4 > 0.15 ? "#3A1FFF" : "#121212";
-      if (valLineRef.current)
-        valLineRef.current.textContent =
-          s5 > 0.08 ? `${Math.round(s5 * 100)}%` : dict.decide.fields.off;
-
-      const boxEl = sel || sent;
-      const r = boxEl.getBoundingClientRect();
-      if (dimBadgeRef.current && r.width > 0) {
-        dimBadgeRef.current.textContent = `${Math.round(
-          r.width
-        )} × ${Math.round(r.height)}`;
-      }
+      setLabel(valSizeRef.current, String(Math.round(fs)));
+      setLabel(valWeightRef.current, String(wght));
+      setLabel(valTrackRef.current, `${(ls * 100).toFixed(1)}%`);
+      setLabel(valLeadRef.current, `${Math.round(lh * 100)}%`);
+      setLabel(valAccentRef.current, s4 > 0.15 ? "#3A1FFF" : "#121212");
+      setLabel(valLineRef.current, s5 > 0.08 ? `${Math.round(s5 * 100)}%` : dict.decide.fields.off);
 
       const idx = Math.min(4, Math.floor(clamp01(p) * 4.999));
       if (idx !== activeStageRef.current) {
@@ -260,6 +259,8 @@ export function DecideBand({ dict }: { dict: SiteDictionary }) {
                       >
                         <path
                           ref={uPathRef}
+                          pathLength={1}
+                          strokeDasharray={1}
                           d="M3 11.5C68 4.2 168 14.4 237 9.2"
                           stroke="#ff5b2e"
                           strokeWidth="4.2"

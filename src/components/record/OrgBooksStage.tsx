@@ -6,6 +6,7 @@ import { gsap } from "gsap";
 import { useUi } from "@/context/UiContext";
 import { cleanup, enter, skipNextVeilEnter } from "@/engine";
 import { consumeSkipVeilEnter } from "@/engine/veilBypass";
+import { onVeilReveal } from "@/engine/veil";
 import { prefersReducedMotion } from "@/engine/env";
 import {
   RELAY_TIMINGS,
@@ -32,7 +33,6 @@ export function OrgBooksStage({
   const router = useRouter();
   const { cmdkOpen } = useUi();
   const [activeIdx, setActiveIdx] = useState(0);
-  const [emblem, setEmblem] = useState<{ index: number; spin: boolean } | null>(null);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [infoState, setInfoState] = useState({ pinned: false, hovered: false });
   const infoOpen = infoState.pinned || infoState.hovered;
@@ -45,13 +45,13 @@ export function OrgBooksStage({
   const wheelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const track = useRef({
     position: 0, target: 0, spread: 0, spreadTarget: 0,
-    settled: 0, pending: false, centerOnPress: false,
+    hover: books.map(() => 0), highlighted: -1, entrance: undefined as number | undefined,
+    centerOnPress: false, previousX: 0, previousTime: 0, velocity: 0, damping: 160,
     pointer: -1, startX: 0, startY: 0, startPosition: 0, dragged: false,
   });
   const focusedBook = books[activeIdx];
   const draw = useCallback(() => {
-    const { position, spread } = track.current;
-    if (rack.current) arrangeRack(rack.current, position, spread);
+    if (rack.current) arrangeRack(rack.current, track.current);
   }, []);
 
   useEffect(() => {
@@ -59,7 +59,10 @@ export function OrgBooksStage({
   }, [focusedBook, router]);
 
   useEffect(() => {
-    track.current.spreadTarget = hoveredIdx === activeIdx || flight ? 1 : 0;
+    const st = track.current;
+    st.highlighted = hoveredIdx ?? -1;
+    if (flight) st.spreadTarget = 1;
+    else if (activeIdx !== hoveredIdx) st.spreadTarget = 0;
   }, [hoveredIdx, activeIdx, flight]);
 
   const snapTo = (index: number, focus = false) => {
@@ -67,11 +70,8 @@ export function OrgBooksStage({
     const st = track.current;
     if (wheelTimer.current) clearTimeout(wheelTimer.current);
     wheelTimer.current = null;
-    if (st.target !== next) {
-      setEmblem(null);
-      st.pending = true;
-    }
     st.target = next;
+    st.damping = 160;
     setActiveIdx(next);
     if (focus) (rack.current?.children[next] as HTMLElement)?.focus({ preventScroll: true });
     if (prefersReducedMotion()) {
@@ -91,22 +91,22 @@ export function OrgBooksStage({
     const cover = selected.querySelector<HTMLElement>(".book-3d__cover")!;
     const sheet = selected.querySelector<HTMLElement>(".book-3d__sheet")!;
     const animate = returned && !prefersReducedMotion();
-    st.position = st.target = st.settled = index;
-    st.pending = false;
+    st.position = st.target = index;
     st.spread = st.spreadTarget = animate ? 1 : 0;
     st.pointer = -1;
-    locked.current = Boolean(animate);
+    locked.current = Boolean(animate || slug === books[index]?.slug);
     draw();
 
     const restoreFocus = () => {
-      locked.current = false;
       setFlight(null);
+      st.spread = st.spreadTarget = 0;
+      draw();
       if (!document.querySelector('[role="dialog"]:not([hidden])')) selected.focus({ preventScroll: true });
+      locked.current = false;
     };
 
     const frame = requestAnimationFrame(() => {
       setActiveIdx(index);
-      setEmblem({ index, spin: false });
       setFlight(animate ? "refiling" : null);
       if (!animate && slug === books[index]?.slug) restoreFocus();
     });
@@ -121,24 +121,43 @@ export function OrgBooksStage({
         },
       })
         .to(sheet, { x: 0, y: 0, rotation: 0, duration: RELAY_TIMINGS.bookRefileDuration, ease: "expo.out" })
+        .call(() => { st.spreadTarget = 0; }, [], .18)
         .to(cover, { rotateY: 0, duration: 0.42, ease: "power3.out" }, 0.31);
     }
 
-    const tick = (_time: number, deltaMs: number) => {
-      if (st.pending && st.pointer === -1 && !wheelTimer.current && Math.abs(st.position - st.target) <= 0.075) {
-        setEmblem({ index: st.target, spin: st.target !== st.settled });
-        st.settled = st.target;
-        st.pending = false;
+    const stopReveal = onVeilReveal(() => {
+      if (returned || prefersReducedMotion()) return;
+      if (document.querySelector("#veil[data-full-boot]") || document.documentElement.dataset.veilNav) {
+        st.entrance = 0;
+        draw();
       }
-      if (st.position === st.target && st.spread === st.spreadTarget) return;
+    });
+    const tick = (_time: number, deltaMs: number) => {
       const dt = Math.min(deltaMs, 50);
+      const reduced = prefersReducedMotion();
       const ease = (current: number, end: number, tau: number) =>
-        Math.abs(current - end) < 0.0008 || prefersReducedMotion()
+        Math.abs(current - end) < .0008 || reduced
           ? end
           : end + (current - end) * Math.exp(-dt / tau);
-      st.spread = ease(st.spread, st.spreadTarget, 90);
-      if (st.pointer === -1) st.position = ease(st.position, st.target, 84);
-      draw();
+      const prior = st.position;
+      if (st.pointer === -1) st.position = ease(prior, st.target, st.damping);
+      const speed = Math.abs(st.position - prior) * .54 * 16.67 / Math.max(1, dt);
+      const influence = 1 / (1 + 40 * speed);
+      const notch = Math.abs(st.highlighted - st.position) < .15 ? st.spreadTarget * influence : 0;
+      const spread = ease(st.spread, locked.current ? st.spreadTarget : notch, notch > st.spread ? 120 : 143);
+      let dirty = prior !== st.position || spread !== st.spread;
+      st.spread = spread;
+      for (let i = 0; i < st.hover.length; i++) {
+        const value = ease(st.hover[i], i === st.highlighted ? influence : 0, 130);
+        if (value !== st.hover[i]) dirty = true;
+        st.hover[i] = value;
+      }
+      if (st.entrance !== undefined) {
+        st.entrance += dt / 1000;
+        if (st.entrance >= 2.2 || reduced) st.entrance = undefined;
+        dirty = true;
+      }
+      if (dirty) draw();
     };
 
     gsap.ticker.add(tick);
@@ -146,6 +165,7 @@ export function OrgBooksStage({
     observer.observe(el);
 
     return () => {
+      stopReveal();
       cancelAnimationFrame(frame);
       observer.disconnect();
       gsap.ticker.remove(tick);
@@ -204,7 +224,9 @@ export function OrgBooksStage({
     if (locked.current || cmdkOpen || e.button !== 0 || !e.isPrimary) return;
     const st = track.current;
     st.pointer = e.pointerId;
-    st.startX = e.clientX;
+    st.startX = st.previousX = e.clientX;
+    st.previousTime = e.timeStamp;
+    st.velocity = 0;
     st.startY = e.clientY;
     st.startPosition = st.position;
     st.dragged = false;
@@ -215,18 +237,36 @@ export function OrgBooksStage({
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const st = track.current;
+    if (st.pointer === -1 && !locked.current && e.pointerType !== "touch") {
+      const selected = rack.current?.children[activeIdx];
+      if (!selected || !selected.contains(e.target as Node) || innerWidth < 640) {
+        st.spreadTarget = 0;
+        return;
+      }
+      const rect = selected.getBoundingClientRect();
+      const radius = Math.max(38, Math.min(76, rect.height * .16));
+      const distance = Math.hypot((e.clientX - rect.right) / 1.1, e.clientY - rect.y - rect.height * .52);
+      const t = Math.min(1, Math.max(0, (1 - distance / radius) / .78));
+      st.spreadTarget = t * t * (3 - 2 * t);
+      return;
+    }
     if (st.pointer !== e.pointerId) return;
     const dx = e.clientX - st.startX;
     const dy = e.clientY - st.startY;
     if (!st.dragged && Math.hypot(dx, dy) > 7) {
       st.dragged = true;
-      st.pending = true;
-      setEmblem(null);
       e.currentTarget.setPointerCapture(e.pointerId);
       setHoveredIdx(null);
     }
     if (!st.dragged || Math.abs(dx) < Math.abs(dy)) return;
-    const unit = e.currentTarget.clientWidth < 680 ? 158 : 220;
+    const unit = Math.min(innerWidth * .41, innerHeight * .25);
+    const elapsed = e.timeStamp - st.previousTime;
+    if (elapsed > 0) {
+      const velocity = (st.previousX - e.clientX) / elapsed;
+      st.velocity += (velocity - st.velocity) * (1 - Math.exp(-elapsed / 90));
+      st.previousX = e.clientX;
+      st.previousTime = e.timeStamp;
+    }
     st.position = Math.max(-0.32, Math.min(books.length - 0.68, st.startPosition - dx / unit));
     draw();
   };
@@ -235,21 +275,31 @@ export function OrgBooksStage({
     const st = track.current;
     if (st.pointer !== e.pointerId) return;
     st.pointer = -1;
-    if (st.dragged) snapTo(Math.round(st.position));
+    if (st.dragged) {
+      const flick = e.type === "pointerup" && e.timeStamp - st.previousTime < 90 && !prefersReducedMotion()
+        ? Math.max(-.36, Math.min(.36, st.velocity * 140 / (innerHeight * .54)))
+        : 0;
+      snapTo(Math.round(st.position + flick));
+    }
   };
 
   const onWheel = (e: React.WheelEvent) => {
     if (locked.current || cmdkOpen || e.ctrlKey || track.current.pointer !== -1) return;
-    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
+    const delta = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * unit;
     if (Math.abs(delta) < 2) return;
     const st = track.current;
-    const target = Math.max(0, Math.min(books.length - 1, st.target + delta * 0.0054));
+    const target = Math.max(0, Math.min(books.length - 1, st.target + delta * 2.25 / innerHeight));
     if (target === st.target) return;
     st.target = target;
-    st.pending = true;
-    setEmblem(null);
+    st.damping = 269;
+    st.position += (target - st.position) * .28;
+    draw();
     if (wheelTimer.current) clearTimeout(wheelTimer.current);
-    wheelTimer.current = setTimeout(() => snapTo(Math.round(st.target)), 130);
+    wheelTimer.current = setTimeout(() => {
+      snapTo(Math.round(st.target));
+      st.damping = 244;
+    }, 90);
   };
 
   const onStageKeyDown = (e: React.KeyboardEvent) => {
@@ -316,6 +366,7 @@ export function OrgBooksStage({
                 onFocus={() => {
                   if (track.current.pointer !== -1 || locked.current) return;
                   setHoveredIdx(idx);
+                  track.current.spreadTarget = innerWidth >= 640 ? 1 : 0;
                   snapTo(idx);
                 }}
                 onBlur={() => setHoveredIdx((cur) => cur === idx ? null : cur)}
@@ -327,7 +378,7 @@ export function OrgBooksStage({
             );
           })}
         </div>
-        <RecordEmblem rack={rack} selection={flight === "extracting" ? null : emblem} />
+        <RecordEmblem rack={rack} paused={cmdkOpen || flight === "extracting"} />
       </div>
       <div
         className={`record-info-anchor ${infoOpen ? "is-open" : ""} ${flight ? "is-busy" : ""}`}

@@ -34,6 +34,9 @@ import { cleanup, scrollToTarget, skipNextVeilEnter, startScroll, stopScroll } f
 import { prefersReducedMotion } from "@/engine/env";
 import type { Lang } from "@/data/types";
 
+const ringRadius = 5.5;
+const ringCircumference = 2 * Math.PI * ringRadius;
+
 export function ArrowRollIcon() {
   return (
     <span className="arrow-roll" aria-hidden="true">
@@ -96,8 +99,16 @@ export function DossierPostView({
     };
   }, []);
 
-  const [progress, setProgress] = useState(0);
+  const desktopRing = useRef<SVGCircleElement>(null);
+  const mobileRing = useRef<SVGCircleElement>(null);
+  const mobilePercent = useRef<HTMLSpanElement>(null);
   const [activeSec, setActiveSec] = useState("sec-tldr");
+  const activeSection = useRef("sec-tldr");
+  const selectSection = useCallback((id: string) => {
+    if (activeSection.current === id) return;
+    activeSection.current = id;
+    setActiveSec(id);
+  }, []);
   const [tocOpen, setTocOpen] = useState(true);
   const [mobileTocOpen, setMobileTocOpen] = useState(false);
 
@@ -131,7 +142,7 @@ export function DossierPostView({
     gsap.set(paper, { y: startY, opacity: 1 });
     const waiters = [toc, closeBtn, mobileRail.current].filter(Boolean);
     gsap.set(waiters, { y: 26, autoAlpha: 0 });
-    gsap.set(frozen, { opacity: 1 });
+    gsap.set(frozen, { opacity: 1, filter: "blur(0px) brightness(1) saturate(1)" });
 
     const tl = gsap.timeline({
       onComplete: () => {
@@ -142,7 +153,8 @@ export function DossierPostView({
     });
 
     openTlRef.current = tl;
-    tl.to(frozen, { opacity: 0.12, duration: 0.52, ease: "power2.out" }, 0);
+    tl.to(frozen, { opacity: .5, filter: "blur(5px) brightness(.7) saturate(.9)",
+      duration: .52, ease: "power2.out", clearProps: "filter,opacity" }, 0);
     tl.to(
       paper,
       {
@@ -209,9 +221,16 @@ export function DossierPostView({
       const y = Math.max(0, window.scrollY);
       const limit = scroller.scrollHeight - scroller.clientHeight;
       const atEnd = limit - y <= 1;
-      setProgress(atEnd ? 1 : y / limit);
+      const progress = atEnd ? 1 : y / limit;
+      const offset = String(ringCircumference * (1 - progress));
+      desktopRing.current?.setAttribute("stroke-dashoffset", offset);
+      mobileRing.current?.setAttribute("stroke-dashoffset", offset);
+      const percent = `${Math.round(progress * 100)}%`;
+      if (mobilePercent.current && mobilePercent.current.textContent !== percent) {
+        mobilePercent.current.textContent = percent;
+      }
       const current = atEnd ? sections.at(-1) : sections.findLast((section) => section.top <= y + threshold);
-      setActiveSec(current?.id ?? "sec-tldr");
+      selectSection(current?.id ?? "sec-tldr");
     };
     const measure = () => {
       const header = document.querySelector<HTMLElement>(".site-header")?.offsetHeight ?? 0;
@@ -246,7 +265,7 @@ export function DossierPostView({
       window.removeEventListener("resize", measure);
       window.visualViewport?.removeEventListener("resize", measure);
     };
-  }, [tocItems]);
+  }, [tocItems, selectSection]);
 
   // Sliding active highlight pill inside desktop Table of Contents
   useEffect(() => {
@@ -329,7 +348,8 @@ export function DossierPostView({
       );
     }
 
-    tl.to(frozen, { opacity: 1, duration: 0.47, ease: "power2.out" }, 0.18);
+    tl.to(frozen, { opacity: 1, filter: "blur(0px) brightness(1) saturate(1)",
+      duration: .47, ease: "power2.out" }, .18);
     tl.to(
       paper,
       {
@@ -369,7 +389,7 @@ export function DossierPostView({
     scrollToTarget(Math.max(0, scrollY + target.getBoundingClientRect().top - header - toolbar - 24));
     target.tabIndex = -1;
     target.focus({ preventScroll: true });
-    setActiveSec(id);
+    selectSection(id);
     setMobileTocOpen(false);
   };
 
@@ -378,9 +398,6 @@ export function DossierPostView({
   const prevBook = books[prevIdx];
   const nextBook = books[nextIdx];
 
-  const ringRadius = 5.5;
-  const ringCircumference = 2 * Math.PI * ringRadius;
-  const ringOffset = ringCircumference * (1 - progress);
   const activeTocLabel =
     tocItems.find((t) => t.id === activeSec)?.label || labels.tldrLabel;
 
@@ -405,19 +422,18 @@ export function DossierPostView({
                   r={ringRadius}
                 />
                 <circle
+                  ref={mobileRing}
                   className="dossier-toc-ring__bar"
                   cx="7"
                   cy="7"
                   r={ringRadius}
                   strokeDasharray={ringCircumference}
-                  strokeDashoffset={ringOffset}
+                  strokeDashoffset={ringCircumference}
                 />
               </svg>
             </span>
             <span className="dossier-mobile-toc__curr">{activeTocLabel}</span>
-            <span className="dossier-mobile-toc__pct">
-              {Math.round(progress * 100)}%
-            </span>
+            <span ref={mobilePercent} className="dossier-mobile-toc__pct">0%</span>
           </button>
 
           <button
@@ -475,12 +491,13 @@ export function DossierPostView({
                       r={ringRadius}
                     />
                     <circle
+                      ref={desktopRing}
                       className="dossier-toc-ring__bar"
                       cx="7"
                       cy="7"
                       r={ringRadius}
                       strokeDasharray={ringCircumference}
-                      strokeDashoffset={ringOffset}
+                      strokeDashoffset={ringCircumference}
                     />
                   </svg>
                 </span>

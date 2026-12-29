@@ -17,11 +17,25 @@ const limit = (value: number, max: number) => Math.max(-max, Math.min(max, value
 const move = (x: number, y: number) => `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0)`;
 const wrap = (n: number, count: number) => ((n % count) + count) % count;
 
+// A projective transform keeps edges straight while adjacent tiles follow the same curve.
+function projection(w: number, h: number, a: Point, b: Point, c: Point, d: Point) {
+  const bx = b.x - d.x, by = b.y - d.y;
+  const cx = c.x - d.x, cy = c.y - d.y;
+  const sx = a.x - b.x - c.x + d.x, sy = a.y - b.y - c.y + d.y;
+  const det = bx * cy - cx * by;
+  const u = (sx * cy - sy * cx) / det;
+  const v = (sy * bx - sx * by) / det;
+  return `matrix3d(${((1 + u) * b.x - a.x) / w},${((1 + u) * b.y - a.y) / w},0,${u / w},
+    ${((1 + v) * c.x - a.x) / h},${((1 + v) * c.y - a.y) / h},0,${v / h},
+    0,0,1,0,${a.x},${a.y},0,1)`;
+}
+
 // Every repeated face belongs to the same anchor, including those across the wrap.
 function faceAt(link: HTMLElement, index: number) {
   let face = link.children[index] as HTMLElement;
   if (!face) {
     face = link.children[0].cloneNode(true) as HTMLElement;
+    face.querySelector("video")?.remove();
     face.setAttribute("aria-hidden", "true");
     link.appendChild(face);
   }
@@ -52,12 +66,68 @@ export function attachField(
   let cells: Cell[] = [];
   let locked = true;
   let tracking = false;
+  let influence = 0;
   let previousTime = 0, frame = 0;
   let drag: { id: number; start: Point; last: Point; time: number; velocity: Point } | null = null;
   let dragged = false;
   let touch = false;
   const idAt = (row: number, column: number) =>
     wrap(initial + row * (grid && width >= 900 ? 2 : 1) + column, count);
+  const stagger = (row: number) => grid ? (wrap(row + 1, 3) - 1) * stepX / 3 : 0;
+  const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+  let player: HTMLVideoElement | null = null;
+  let panel: HTMLElement | null = null;
+  let source: string | undefined;
+  let timer = 0;
+
+  function showReel(media: HTMLElement | null) {
+    const src = media ? links[index].dataset.video : undefined;
+    if (panel === media && src === source) return;
+    window.clearTimeout(timer);
+    player?.pause();
+    player?.remove();
+    player = null;
+    source = src;
+    panel = media;
+    if (saveData || !media || !src) return;
+    timer = window.setTimeout(() => {
+      if (document.hidden || !canBrowse() || !media.isConnected) return;
+      const video = document.createElement("video");
+      video.muted = true;
+      video.loop = true;
+      video.playsInline = true;
+      video.setAttribute("aria-hidden", "true");
+      video.onplaying = () => video.toggleAttribute("data-playing", true);
+      video.src = src;
+      media.appendChild(video);
+      player = video;
+      video.play().catch(() => video.remove());
+    }, grid ? 220 : 900);
+  }
+
+  function bend(face: HTMLElement, cell: Cell, origin: Cell) {
+    const radius = 1.5 * stepX;
+    const corner = (x: number, y: number) => {
+      const warp = 1 + 0.52 * ((x / width) ** 2 + (y / height) ** 2);
+      const dx = x * warp - gaze.x, dy = y * warp - gaze.y;
+      const push = influence * .22 * Math.exp(-(dx * dx + dy * dy) / (radius * radius));
+      return {
+        x: x * warp + dx * push - origin.x + tileWidth / 2,
+        y: y * warp + dy * push - origin.y + tileHeight / 2,
+      };
+    };
+    const x0 = cell.x - tileWidth / 2, x1 = x0 + tileWidth;
+    const y0 = cell.y - tileHeight / 2, y1 = y0 + tileHeight;
+    face.style.transform = projection(tileWidth, tileHeight,
+      corner(x0, y0), corner(x1, y0), corner(x0, y1), corner(x1, y1));
+    const parallax = (p: number, cursor: number, size: number) =>
+      limit(-p * .05 + limit((cursor - p) / radius, 1) * influence * 10, size * .055);
+    face.style.setProperty("--pan", move(parallax(cell.x, gaze.x, tileWidth), parallax(cell.y, gaze.y, tileWidth * .75)));
+    const visible = Math.min(1, ((width + tileWidth) / 2 - Math.abs(cell.x)) / tileWidth)
+      * Math.min(1, ((height + tileHeight) / 2 - Math.abs(cell.y)) / tileHeight);
+    const fraction = Math.max(0, visible);
+    face.style.opacity = String(fraction * fraction * (3 - 2 * fraction));
+  }
 
   function choose(next: number) {
     if (index === next) return;
@@ -70,7 +140,7 @@ export function attachField(
       links.forEach((link, i) => link.children[0].toggleAttribute("data-work-current", index === i));
       return;
     }
-    if (!stepY) return;
+    if (!stepY || !width || !height || !tileWidth || !tileHeight) return;
     const rows = Math.ceil(height / (2 * stepY)) + 1;
     const cols = grid ? Math.ceil(width / (2 * stepX)) + 1 : 0;
     const row = Math.round(-offset.y / stepY);
@@ -83,7 +153,7 @@ export function attachField(
     for (let r = row - rows; r <= row + rows; r++) {
       const y = offset.y + r * stepY;
       for (let c = column - cols; c <= column + cols; c++) {
-        const x = offset.x + c * stepX;
+        const x = offset.x + c * stepX + stagger(r);
         const cell = { x, y, row: r, column: c, index: idAt(r, c) };
         cells.push(cell);
         groups[cell.index].push(cell);
@@ -99,6 +169,7 @@ export function attachField(
       selected = hit;
     }
 
+    let activeFace: HTMLElement | null = null;
     for (const [i, group] of groups.entries()) {
       const link = links[i];
       group.sort((a, b) => distance(a) - distance(b));
@@ -113,17 +184,10 @@ export function attachField(
       for (const cell of group) {
         if (visible && (Math.abs(cell.x) > (width + tileWidth) / 2 + 24 || Math.abs(cell.y) > (height + tileHeight) / 2 + 24)) continue;
         const face = faceAt(link, visible++);
+        if (cell === selected) activeFace = face;
         face.toggleAttribute("data-work-current", cell === selected);
-        const translate = move(cell.x - primary.x, cell.y - primary.y);
-        if (!grid) {
-          face.style.transform = translate;
-          continue;
-        }
-        const nx = (cell.x - gaze.x * 0.5) / width;
-        const ny = (cell.y - gaze.y * 0.5) / height;
-        const proximity = Math.max(0, 1 - distance(cell, gaze) / (stepX * 1.25));
-        const size = 1.01 + proximity * 0.045 - Math.min(0.13, Math.hypot(nx, ny) * 0.145);
-        face.style.transform = `${translate} perspective(980px) rotateX(${(ny * 13).toFixed(2)}deg) rotateY(${(-nx * 19).toFixed(2)}deg) scale(${size.toFixed(4)})`;
+        if (grid) bend(face, cell, primary);
+        else face.style.transform = move(0, cell.y - primary.y);
       }
       for (let k = visible; k < link.children.length; k++) {
         const extra = link.children[k] as HTMLElement;
@@ -135,6 +199,10 @@ export function attachField(
       posterGoal = limit(selected.y, Math.max(0, (height - posterHeight) / 2 - 20));
       preview.style.transform = posterHeight ? move(0, posterY - posterHeight / 2) : "";
     }
+    const settled = !drag && distance(goal, offset) < .6 && !document.hidden;
+    const hover = tracking && activeFace?.matches(":hover");
+    const play = settled && (!grid || hover || touch || links[index].matches(":focus-visible"));
+    showReel(play ? (preview ?? activeFace)?.querySelector("[data-work-media]") ?? null : null);
   }
 
   function tick(now: number) {
@@ -146,11 +214,15 @@ export function attachField(
       moving = true;
       return target + (value - target) * Math.exp(-dt / duration);
     };
-    offset.x = damp(offset.x, goal.x, 118);
-    offset.y = damp(offset.y, goal.y, 118);
-    gaze.x = damp(gaze.x, tracking ? pointer.x : 0, 94);
-    gaze.y = damp(gaze.y, tracking ? pointer.y : 0, 94);
-    posterY = damp(posterY, posterGoal, 85);
+    offset.x = damp(offset.x, goal.x, 177);
+    offset.y = damp(offset.y, goal.y, 177);
+    if (grid) {
+      gaze.x = damp(gaze.x, pointer.x, 130);
+      gaze.y = damp(gaze.y, pointer.y, 130);
+      const strength = tracking && !touch ? 1 / (1 + distance(goal, offset) / 40) : 0;
+      influence = damp(influence * 100, strength * 100, 200) / 100;
+    }
+    posterY = damp(posterY, posterGoal, 127);
     arrange();
     moving ||= Boolean(posterHeight) && posterY !== posterGoal;
     previousTime = moving ? now : 0;
@@ -170,12 +242,13 @@ export function attachField(
     left = bounds.left + width / 2;
     tileWidth = links[0].offsetWidth;
     tileHeight = links[0].offsetHeight;
-    stepX = grid ? tileWidth * 1.145 : 0;
-    stepY = tileHeight + (grid ? tileWidth * 0.14 : 0);
+    const gap = grid ? Math.max(16, width * .015) : 0;
+    stepX = grid ? tileWidth + gap : 0;
+    stepY = tileHeight + gap;
     posterHeight = preview && getComputedStyle(preview).getPropertyValue("--follow").trim() === "1"
       ? preview.offsetHeight : 0;
     selected.column += index - idAt(selected.row, selected.column);
-    offset.x = goal.x = (grid && width >= 1120 ? -stepX / 2 : 0) - selected.column * stepX;
+    offset.x = goal.x = -selected.column * stepX - stagger(selected.row);
     offset.y = goal.y = -selected.row * stepY;
     locked = true;
     arrange();
@@ -186,7 +259,7 @@ export function attachField(
     tracking = false;
     selected = cell;
     choose(cell.index);
-    goal.x = -cell.column * stepX;
+    goal.x = -cell.column * stepX - stagger(cell.row);
     goal.y = -cell.row * stepY;
     wake();
   }
@@ -243,6 +316,7 @@ export function attachField(
     dragged = false;
     touch = event.pointerType === "touch";
     if (reduced) return;
+    showReel(null);
     const start = point(event);
     drag = { id: event.pointerId, start, last: start, velocity: { ...zero }, time: event.timeStamp };
     Object.assign(goal, offset);
@@ -299,6 +373,7 @@ export function attachField(
     }
     drag = null;
     delete stage.dataset.dragging;
+    wake();
   }
 
   function leave() {
@@ -329,6 +404,7 @@ export function attachField(
   const controller = new AbortController();
   const { signal } = controller;
   const resize = new ResizeObserver(measure);
+  document.addEventListener("visibilitychange", wake, { signal });
   measure();
   resize.observe(field);
   resize.observe(links[0]);
@@ -343,13 +419,14 @@ export function attachField(
   window.addEventListener("keydown", key, { signal });
 
   return () => {
+    showReel(null);
     controller.abort();
     resize.disconnect();
     cancelAnimationFrame(frame);
     for (const link of links) {
       while (link.children.length > 1) link.lastElementChild!.remove();
       link.style.removeProperty("transform");
-      (link.children[0] as HTMLElement).style.removeProperty("transform");
+      (link.children[0] as HTMLElement).removeAttribute("style");
     }
     if (preview) preview.style.removeProperty("transform");
   };

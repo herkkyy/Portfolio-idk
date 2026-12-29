@@ -87,3 +87,17 @@ test("Public contributions require all dates and exact counts, independent of Gi
   assert.deepEqual(parseCalendar(days)[2], { date: "2026-01-03", count: 1 });
   assert.throws(() => parseCalendar(days.replace("1 contribution", "unknown")));
 });
+
+test("Turntable receives album art and bounded playback times only for available tracks", async t => {
+  const art = "https://i.scdn.co/image/abcdef123";
+  const item = { ...song, duration_ms: 145000, album: { images: [{ url: art, width: 300 }] } };
+  sequence(t, token, { ...now, item, progress_ms: 46000 },
+    token, { ...now, progress_ms: 150000, item: { ...item, album: { images: [{ url: "https://example.com/private" }] } } });
+  const { track } = (await spotifyStatus("client", "refresh")()).body;
+  assert.equal(track.art, art);
+  assert.equal(track.progressMs, 46000);
+  assert.equal(track.durationMs, 145000);
+  const invalid = (await spotifyStatus("client", "refresh")()).body.track;
+  assert.equal(invalid.art, undefined);
+  assert.equal(invalid.progressMs, undefined);
+});

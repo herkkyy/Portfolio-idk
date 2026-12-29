@@ -1,154 +1,189 @@
 "use client";
 
 import { useEffect, useRef, type RefObject } from "react";
+import { gsap } from "gsap";
+import { waitForFirstPaint } from "@/engine/frameReady";
 import type { createEmblemRenderer } from "./emblemRenderer";
 
 type Studio = ReturnType<typeof createEmblemRenderer>;
-type Selection = { index: number; spin: boolean } | null;
-const turnMs = 1080;
+const turnSeconds = 8;
 
-export function RecordEmblem({ rack, selection }: {
+export function RecordEmblem({ rack, paused }: {
   rack: RefObject<HTMLDivElement | null>;
-  selection: Selection;
+  paused: boolean;
 }) {
-  const select = useRef<(next: Selection) => void>(() => {});
+  const setPaused = useRef<(value: boolean) => void>(() => {});
 
   useEffect(() => {
     const shelf = rack.current;
     if (!shelf) return;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)");
-    const canvas = document.createElement("canvas");
-    canvas.setAttribute("aria-hidden", "true");
+    let painted = reduce.matches ? undefined : waitForFirstPaint();
+    const request = new AbortController();
+    const atlas = document.createElement("canvas");
+    const hosts = Array.from(shelf.querySelectorAll<HTMLElement>("[data-record-emblem]"));
+    const ids = [...new Set(hosts.map((host) => host.dataset.recordEmblem!))];
+    const covers = hosts.map((host) => {
+      const tile = document.createElement("canvas");
+      tile.setAttribute("aria-hidden", "true");
+      const ctx = tile.getContext("2d");
+      return { host, slot: ids.indexOf(host.dataset.recordEmblem!), tile, ctx, inView: false };
+    });
+    const visible = new Set<number>();
+    const requested = new Set<number>();
+    const loaded = new Set<number>();
     let studio: Studio | undefined;
-    let context: WebGL2RenderingContext | null = null;
-    let target: HTMLElement | null = null;
-    let alive = true;
     let loading = false;
-    let frame = 0;
-    let index: number | null = null;
-    let spin = false;
-    let started: number | null = null;
-    let request: AbortController | undefined;
-    const sources = new Map<string, string>();
-
-    function draw(time: number) {
-      frame = 0;
-      if (!target || !studio || document.hidden || reduce.matches || context?.isContextLost()) return;
-      if (spin && started === null) {
-        canvas.dataset.spinning = "true";
-        started = time;
-      }
-      const t = started === null ? 1 : Math.min(1, (time - started) / turnMs);
-      const turn = 1 - (1 - t) ** 3 * (1 + 3 * t);
-      studio.render(turn * Math.PI * 2);
-      if (canvas.parentElement !== target) target.appendChild(canvas);
-      if (t < 1) wake();
-      else if (spin) {
-        spin = false;
-        started = null;
-        delete canvas.dataset.spinning;
-      }
-    }
-
-    function wake() {
-      if (!frame && !document.hidden && !reduce.matches) frame = requestAnimationFrame(draw);
-    }
+    let stopped = false;
+    let fallback: Animation[] | undefined;
+    let lost = false;
+    let elapsed = 0;
+    let last = 0;
 
     function resize() {
-      if (!target || !studio) return;
-      studio.resize(Math.min(480, Math.ceil(target.offsetWidth * Math.min(devicePixelRatio * 1.5, 3))));
-      wake();
+      if (!studio || lost) return;
+      const width = Math.max(...hosts.map((host) => host.offsetWidth));
+      const size = Math.min(288, Math.ceil(width * Math.min(devicePixelRatio * 1.5, 2.25)));
+      if (!size) return;
+      studio.resize(size);
+      for (const { tile, ctx } of covers) {
+        if (!ctx || tile.width === size) continue;
+        tile.width = tile.height = size;
+        ctx.globalCompositeOperation = "copy";
+      }
     }
 
-    const observer = new ResizeObserver(resize);
+    function draw(time: number, deltaMs: number) {
+      if (!studio || lost || stopped || document.hidden || reduce.matches) return;
+      elapsed += Math.min(deltaMs, 50) / 1000;
+      if (time - last < 0.015) return;
+      last = time;
+      visible.clear();
+      for (const cover of covers) {
+        if (cover.inView && loaded.has(cover.slot)) visible.add(cover.slot);
+      }
+      if (!visible.size) return;
+      // A single GPU pass supplies the individual CSS-transformed covers, including both EISD copies.
+      studio.render(elapsed * 2 * Math.PI / turnSeconds, visible);
+      painted?.();
+      painted = undefined;
+      const size = atlas.height;
+      for (const { host, tile, slot, ctx, inView } of covers) {
+        if (!ctx || !inView || !visible.has(slot)) continue;
+        ctx.drawImage(atlas, slot * size, 0, size, size, 0, 0, size, size);
+        if (tile.parentElement !== host) host.appendChild(tile);
+      }
+    }
 
-    async function show(host: HTMLElement) {
-      request?.abort();
-      const ctrl = new AbortController();
-      request = ctrl;
-      const id = host.dataset.recordEmblem;
-      if (!id || !studio) return;
+    async function load(slot: number) {
+      if (!studio || requested.has(slot)) return;
+      requested.add(slot);
+      const id = ids[slot];
       try {
-        let svg = sources.get(id);
-        if (!svg) {
-          const response = await fetch(`/media/dossiers/emblems/${id}.svg`, { signal: ctrl.signal });
-          if (!response.ok) return;
-          svg = await response.text();
-          if (ctrl.signal.aborted) return;
-          sources.set(id, svg);
-        }
-        studio.setModel(id, svg);
-        target = host;
-        observer.disconnect();
-        observer.observe(host);
-        resize();
+        const response = await fetch(`/media/dossiers/emblems/${id}.svg`, { signal: request.signal });
+        if (!response.ok) return;
+        const svg = await response.text();
+        if (request.signal.aborted) return;
+        studio.add(slot, id, svg);
+        loaded.add(slot);
       } catch {
-        // The static export stays visible if a model is missing or invalid.
-        if (!ctrl.signal.aborted) canvas.remove();
+        // A failed SVG leaves that cover's static export in place.
       }
     }
 
-    function update() {
-      if (index === null || document.hidden || reduce.matches || context?.isContextLost()) return;
-      const host = shelf?.children[index]?.querySelector<HTMLElement>("[data-record-emblem]");
-      if (!host) return;
-      if (studio) {
-        void show(host);
-      } else if (!loading) {
-        loading = true;
-        context = canvas.getContext("webgl2", {
-          alpha: true, antialias: true, powerPreference: "low-power", failIfMajorPerformanceCaveat: true,
-        });
-        if (!context) return;
-        void import("./emblemRenderer").then(({ createEmblemRenderer }) => {
-          if (!alive || !context) return;
-          studio = createEmblemRenderer(context);
-          update();
-        }).catch(() => canvas.remove());
-      }
+    function flatFallback() {
+      painted?.();
+      if (request.signal.aborted) return;
+      fallback = covers.map(({ host, slot }) =>
+        host.querySelector("img")!.animate(
+          [{ transform: "rotateY(0)" }, { transform: "rotateY(360deg)" }],
+          { duration: turnSeconds * 1000, delay: -slot * 270, iterations: Infinity },
+        ),
+      );
+      refresh();
     }
-
-    function reset() {
-      cancelAnimationFrame(frame);
-      frame = 0;
-      spin = false;
-      started = null;
-      request?.abort();
-      observer.disconnect();
-      delete canvas.dataset.spinning;
-      canvas.remove();
-      target = null;
-    }
-
-    select.current = (next) => {
-      reset();
-      index = next?.index ?? null;
-      spin = Boolean(next?.spin && !document.hidden && !reduce.matches);
-      update();
-    };
 
     function refresh() {
-      reset();
-      update();
+      if (request.signal.aborted) return;
+      if (fallback) {
+        fallback.forEach((animation, index) => {
+          if (reduce.matches) animation.cancel();
+          else if (stopped || document.hidden || !covers[index].inView) animation.pause();
+          else animation.play();
+        });
+        return;
+      }
+      if (reduce.matches || lost) {
+        for (const { tile } of covers) tile.remove();
+        return;
+      }
+      if (document.hidden || !covers.some((cover) => cover.inView)) return;
+      if (studio) {
+        for (const { slot, inView } of covers) if (inView) void load(slot);
+      } else if (!loading) {
+        loading = true;
+        const context = atlas.getContext("webgl2", {
+          alpha: true, antialias: true, powerPreference: "low-power", failIfMajorPerformanceCaveat: true,
+        });
+        if (!context) return flatFallback();
+        void import("./emblemRenderer").then(({ createEmblemRenderer }) => {
+          if (request.signal.aborted) return;
+          studio = createEmblemRenderer(context, ids.length);
+          resize();
+          gsap.ticker.add(draw);
+          refresh();
+        }).catch(flatFallback);
+      }
     }
-    function lost(event: Event) { event.preventDefault(); reset(); }
 
-    canvas.addEventListener("webglcontextlost", lost);
-    canvas.addEventListener("webglcontextrestored", refresh);
+    function onLoss(event: Event) {
+      painted?.();
+      event.preventDefault();
+      lost = true;
+      refresh();
+    }
+    function onRestore() {
+      lost = false;
+      resize();
+      refresh();
+    }
+
+    setPaused.current = (value) => {
+      stopped = value;
+      if (value) painted?.();
+      if (fallback) refresh();
+    };
+    const observer = new IntersectionObserver((entries) => {
+      for (const { target, isIntersecting } of entries) {
+        const cover = covers.find(({ host }) => host === target);
+        if (cover) cover.inView = isIntersecting;
+      }
+      refresh();
+    });
+    for (const host of hosts) observer.observe(host);
+    const sizing = new ResizeObserver(resize);
+    sizing.observe(shelf);
+    atlas.addEventListener("webglcontextlost", onLoss);
+    atlas.addEventListener("webglcontextrestored", onRestore);
     document.addEventListener("visibilitychange", refresh);
     reduce.addEventListener("change", refresh);
     return () => {
-      alive = false;
-      reset();
-      canvas.removeEventListener("webglcontextlost", lost);
-      canvas.removeEventListener("webglcontextrestored", refresh);
+      painted?.();
+      request.abort();
+      fallback?.forEach((animation) => animation.cancel());
+      observer.disconnect();
+      sizing.disconnect();
+      gsap.ticker.remove(draw);
+      atlas.removeEventListener("webglcontextlost", onLoss);
+      atlas.removeEventListener("webglcontextrestored", onRestore);
       document.removeEventListener("visibilitychange", refresh);
       reduce.removeEventListener("change", refresh);
+      for (const { tile } of covers) tile.remove();
       studio?.dispose();
     };
   }, [rack]);
 
-  useEffect(() => select.current(selection), [selection]);
+  useEffect(() => setPaused.current(paused), [paused]);
 
   return null;
 }

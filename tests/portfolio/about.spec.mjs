@@ -208,3 +208,36 @@ scenario("Spotify status uses only the current or recent track", { reduce: true 
     assert.equal(await info.locator("[data-playing]").getAttribute("data-playing"), String(status === "playing"));
   }
 });
+
+scenario("Vinyl keeps one renderer while moving and responds to the pointer", { height: 861 }, async (page) => {
+  const track = { title: "Fixture", artist: "Artist", url: "https://open.spotify.com/track/fixture",
+    progressMs: 58_000, durationMs: 150_000 };
+  await page.route("**/api/spotify", route => route.fulfill({ json: { status: "playing", track } }));
+  await ready(page, "/about");
+  const selector = "[data-playing=true] canvas";
+  const canvas = page.locator(selector);
+  await canvas.waitFor();
+  const original = await canvas.elementHandle();
+  const trigger = page.locator('[data-object="vinyl"] [data-open-object]');
+  const screen = page.locator("[data-deck-screen]");
+  const transform = () => screen.evaluate(el => getComputedStyle(el).transform);
+  await page.waitForTimeout(1500);
+  const rest = await transform();
+  await shot(page, "desk-settled");
+  await trigger.press("Enter");
+  await page.locator("[data-close-object]").waitFor();
+  await page.waitForTimeout(1350);
+  const raised = await transform();
+  assert.notEqual(rest, raised);
+  assert.ok(await original.evaluate(el => el.isConnected));
+  const bounds = await canvas.boundingBox();
+  await page.mouse.move(bounds.x + bounds.width * .85, bounds.y + bounds.height * .2);
+  await page.waitForTimeout(450);
+  assert.notEqual(raised, await transform());
+  await shot(page, "vinyl-playing");
+  await page.keyboard.press("Escape");
+  await trigger.waitFor();
+  assert.ok(await original.evaluate(el => el.isConnected));
+  assert.equal(await canvas.count(), 1);
+  await original.dispose();
+});

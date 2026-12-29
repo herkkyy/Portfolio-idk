@@ -41,7 +41,7 @@ for (const mode of ["delayed", "corrupt"]) {
   });
 }
 
-scenario("Hobby transfer at desk, fan and enlarged photo", {}, async (page, t) => {
+scenario("Socials transfer at desk, fan and enlarged photo", {}, async (page, t) => {
   const images = async (selector) => page.locator(selector).evaluateAll(async (items) => {
     await Promise.all(items.map((img) => img.decode()));
     return performance.getEntriesByType("resource")
@@ -50,10 +50,9 @@ scenario("Hobby transfer at desk, fan and enlarged photo", {}, async (page, t) =
   });
   await ready(page, "/about");
   const desk = await images("#hobby-trigger img");
-  await page.locator("#hobby-trigger").click();
-  await page.locator("[data-hobby-photo]").first().waitFor();
-  const opened = await images("[data-hobby-photo] img");
-  await page.locator('[data-hobby-photo="4"]').press("Enter");
+  await page.locator("#hobby-trigger").scrollIntoViewIfNeeded();
+  const opened = await images("[data-social-photo] img");
+  await page.locator('[data-social-photo="4"]').press("Enter");
   await page.locator("[data-hobby-full] img").waitFor();
   const expanded = await images("[data-hobby-full] img");
   const stages = { desk, fan: opened.slice(desk.length), full: expanded.slice(opened.length) };

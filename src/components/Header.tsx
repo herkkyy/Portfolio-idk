@@ -169,6 +169,9 @@ export function Header() {
   }, [activeKey, lang, pathname]);
 
   useEffect(() => {
+    const cover = document.querySelector<HTMLElement>("[data-portfolio-cover]");
+    let coverEnd = 0;
+    const measure = () => { coverEnd = cover ? cover.offsetHeight - 74 : 0; };
     const syncScroll = () => {
       const y = Math.max(0, window.scrollY);
       const next = computeHeaderState({
@@ -179,6 +182,7 @@ export function Header() {
         topHover: topHoverRef.current,
         overlayOpen: false,
       });
+      if (cover) next.scrolled = y >= coverEnd;
       anchorYRef.current = next.nextAnchorY;
       awayRef.current = next.headerAway;
       const curPath = pathRef.current;
@@ -217,15 +221,19 @@ export function Header() {
       }
     };
 
+    measure();
+    const observer = new ResizeObserver(() => { measure(); syncScroll(); });
+    if (cover) observer.observe(cover);
     const raf = requestAnimationFrame(syncScroll);
     window.addEventListener("scroll", syncScroll, { passive: true });
     window.addEventListener("pointermove", onPointerMove, { passive: true });
     return () => {
+      observer.disconnect();
       cancelAnimationFrame(raf);
       window.removeEventListener("scroll", syncScroll);
       window.removeEventListener("pointermove", onPointerMove);
     };
-  }, []);
+  }, [pathname]);
 
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -266,6 +274,7 @@ export function Header() {
       </a>
 
       <header
+        data-cover-nav={isHome && !scrolled && !menuOpen || undefined}
         className={`site-header ${scrolled ? "is-scrolled" : ""} ${headerAway ? "is-away" : ""}`}
         onPointerEnter={() => {
           headerHoveredRef.current = true;
@@ -299,7 +308,7 @@ export function Header() {
               }
             }}
           >
-            <LogoOdometer pathname={pathname} lang={lang} />
+            {isHome && !scrolled && !menuOpen ? <span className="cover-brand">herky.</span> : <LogoOdometer pathname={pathname} lang={lang} />}
           </Link>
 
           <div className="bar-center">

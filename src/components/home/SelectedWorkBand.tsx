@@ -16,6 +16,7 @@ export function SelectedWorkBand({ dict }: { dict: SiteDictionary }) {
   const brushRef = useRef<SVGPathElement>(null);
   const ribbonRef = useRef<SVGPathElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const videoRefs = useRef<Record<number, HTMLVideoElement | null>>({});
   const hoveredIdxRef = useRef<number | null>(null);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
@@ -49,33 +50,6 @@ export function SelectedWorkBand({ dict }: { dict: SiteDictionary }) {
     ],
     [dict.lang, dict.pitch, dict.projects]
   );
-
-  // Pre-warm preview videos right after boot veil finishes so row hover has zero decode delay
-  useEffect(() => {
-    if (isTouch() || prefersReducedMotion()) return;
-    let cancelled = false;
-
-    const warmAll = () => {
-      if (cancelled) return;
-      setPoolArmed(true);
-    };
-
-    if (document.documentElement.classList.contains("is-veil-done")) {
-      warmAll();
-    } else {
-      window.addEventListener("rh:veil-done", warmAll, { once: true });
-      const fallback = setTimeout(warmAll, 2600);
-      return () => {
-        cancelled = true;
-        clearTimeout(fallback);
-        window.removeEventListener("rh:veil-done", warmAll);
-      };
-    }
-
-    return () => {
-      cancelled = true;
-    };
-  }, [items]);
 
   // Play the hovered row's pre-mounted video immediately and pause others
   useEffect(() => {
@@ -145,7 +119,8 @@ export function SelectedWorkBand({ dict }: { dict: SiteDictionary }) {
   // Global pointer + scroll hit-test (sbwebdesign.ch _t()) so preview snaps & shows without mouse wiggle
   useEffect(() => {
     const el = previewRef.current;
-    if (!el || isTouch() || prefersReducedMotion()) return;
+    const list = listRef.current;
+    if (!el || !list || isTouch() || prefersReducedMotion()) return;
 
     const BASE_ROT = -4;
     gsap.set(el, {
@@ -166,6 +141,7 @@ export function SelectedWorkBand({ dict }: { dict: SiteDictionary }) {
     let ptrX = -1;
     let ptrY = -1;
     let prevX = -1;
+    let nearList = false;
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
 
     const computeCoords = (cx: number, cy: number) => {
@@ -207,17 +183,15 @@ export function SelectedWorkBand({ dict }: { dict: SiteDictionary }) {
       }
     };
 
-    const syncAtPointer = () => {
-      if (ptrX < 0 || ptrY < 0) return;
-      const { x, y } = computeCoords(ptrX, ptrY);
-      if (hoveredIdxRef.current !== null) {
+    const syncAtPointer = (target?: Element) => {
+      if (!nearList || ptrX < 0 || ptrY < 0) return;
+      const hit = target ?? document.elementFromPoint(ptrX, ptrY);
+      const row = hit?.closest<HTMLElement>("[data-work-idx]");
+      if (row && hoveredIdxRef.current !== null) {
+        const { x, y } = computeCoords(ptrX, ptrY);
         xTo(x);
         yTo(y);
-      } else {
-        gsap.set(el, { x, y });
       }
-      const hit = document.elementFromPoint(ptrX, ptrY);
-      const row = hit?.closest?.<HTMLElement>("[data-work-idx]");
       setActiveRow(row ? Number(row.dataset.workIdx) : null, ptrX, ptrY);
     };
 
@@ -225,7 +199,8 @@ export function SelectedWorkBand({ dict }: { dict: SiteDictionary }) {
       if (e.pointerType === "touch") return;
       ptrX = e.clientX;
       ptrY = e.clientY;
-      syncAtPointer();
+      if (!nearList) return;
+      syncAtPointer(e.target instanceof Element ? e.target : undefined);
 
       if (prevX >= 0 && hoveredIdxRef.current !== null) {
         const dx = ptrX - prevX;
@@ -247,10 +222,22 @@ export function SelectedWorkBand({ dict }: { dict: SiteDictionary }) {
       setActiveRow(null, -1, -1);
     };
 
+    const observer = new IntersectionObserver(([entry]) => {
+      nearList = entry.isIntersecting;
+      if (nearList) {
+        setPoolArmed(true);
+        syncAtPointer();
+      } else {
+        prevX = -1;
+        setActiveRow(null, -1, -1);
+      }
+    }, { rootMargin: "460px 0px" });
+    observer.observe(list);
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("scroll", onScrollNative, { passive: true });
     document.documentElement.addEventListener("pointerleave", onDocLeave);
     return () => {
+      observer.disconnect();
       if (settleTimer) clearTimeout(settleTimer);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("scroll", onScrollNative);
@@ -288,6 +275,7 @@ export function SelectedWorkBand({ dict }: { dict: SiteDictionary }) {
       </div>
 
       <div
+        ref={listRef}
         className="work-clean-list"
         onPointerLeave={(e) => {
           if (e.pointerType !== "touch") {

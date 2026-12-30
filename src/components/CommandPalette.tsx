@@ -423,21 +423,6 @@ export function CommandPalette() {
                     </span>
                   </Command.Item>
                   <Command.Item
-                    value="CV Resume PDF Download"
-                    onSelect={() => {
-                      setCmdkOpen(false);
-                      window.open(
-                        SITE_META.cvUrl,
-                        "_blank",
-                        "noopener,noreferrer"
-                      );
-                    }}
-                    className="cmdk-item"
-                  >
-                    <span className="cmdk-item__num">PDF</span>
-                    <span className="cmdk-item__main">{dict.cmdk.openCv}</span>
-                  </Command.Item>
-                  <Command.Item
                     value="GitHub herkkyy Source Code"
                     onSelect={() => {
                       setCmdkOpen(false);

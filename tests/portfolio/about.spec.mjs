@@ -51,7 +51,7 @@ for (const prefix of ["", "/id"]) {
     const location = () => page.evaluate(() => [document.URL, history.length, window.scrollY]);
     assert.equal(await page.locator("[data-portrait-stage], .about-story").count(), 0);
     assert.doesNotMatch(await page.locator("body").innerText(), /color wave|particle portrait/i);
-    assert.equal(await page.locator("[data-month]").count(), 108);
+    await page.locator('[data-desk] [data-source="roles"]').waitFor();
     assert.equal(await page.locator("[data-desk] [inert] [data-open-panel]").count(), 3);
     assert.equal(await page.locator("[data-desk] [inert] [data-open-panel]").first().evaluate((button) => {
       button.focus();
@@ -86,7 +86,8 @@ for (const prefix of ["", "/id"]) {
         assert.equal(await page.locator("[data-panel]").count(), 0);
         assert.ok(await focused(page.locator('[data-open-panel="letter"]')));
         const hrefs = await page.locator('[data-object="postcard"] a').evaluateAll((a) => a.map((e) => e.href));
-        for (const dest of ["github.com", "linkedin.com", "instagram.com", "mailto:", ".pdf"]) {
+        assert.ok(!hrefs.some((href) => href.endsWith(".pdf")));
+        for (const dest of ["github.com", "linkedin.com", "instagram.com", "mailto:"]) {
           assert.ok(hrefs.some((href) => href.includes(dest)), dest);
         }
         for (const panel of ["letter", "experience", "awards"]) {
@@ -112,28 +113,42 @@ for (const prefix of ["", "/id"]) {
           assert.ok(await focused(open), panel);
         }
       } else if (name === "activity") {
+        const toggle = page.locator("[data-activity-toggle]");
+        assert.equal(await toggle.getAttribute("aria-label"), "GitHub");
+        assert.equal(await page.locator("[data-month]").count(), 108);
         await press(page.getByRole("button", { name: /^EISD/ }));
         const roles = page.locator('[data-object="activity"] a');
         assert.equal(await roles.count(), 2);
         assert.match(await roles.last().innerText(), /Company Visit/);
         assert.equal(await roles.first().getAttribute("href"), prefix + "/record/eisd-practicum");
         assert.equal(await roles.last().getAttribute("href"), prefix + "/record/eisd-hrd");
-        const toggle = page.locator("[data-activity-toggle]");
-        const before = await toggle.getAttribute("aria-pressed");
-        assert.match(before, /^(true|false)$/);
+        assert.equal(await toggle.getAttribute("aria-label"), "GitHub");
         await press(toggle);
         await page.locator('[data-calendar="disconnected"]').waitFor();
-        assert.notEqual(await toggle.getAttribute("aria-pressed"), before);
-        await press(page.getByRole("button", { name: prefix ? "Organisasi" : "Organizations" }));
-        assert.equal(await toggle.getAttribute("aria-pressed"), before);
+        assert.equal(await toggle.getAttribute("aria-label"), prefix ? "Organisasi" : "Organizations");
+        await press(toggle);
+        assert.ok(await page.getByRole("button", { name: /^EISD/, pressed: true }).isVisible());
       } else {
         const link = page.locator('[data-spotify="unavailable"] [data-spotify-link]');
         assert.equal(await link.getAttribute("href"), "https://open.spotify.com/user/31ijqr5vpsguucd246mtirwspacu");
+        assert.doesNotMatch(await link.innerText(), /spotify/i);
+        assert.match(await link.innerText(), /radio::offline/i);
         assert.equal(await page.locator("[data-spotify] button, [data-spotify] audio").count(), 0);
       }
       if (size.touch) await press(exit);
       else await page.keyboard.press("Escape");
       await trigger(name).waitFor();
+      if (name === "activity") {
+        const preview = page.locator('[data-slot="activity"] [data-source="roles"]');
+        assert.match(await preview.locator('[aria-pressed="true"]').textContent(), /EISD/);
+        await page.waitForFunction(() => document.activeElement?.closest('[data-slot="activity"]'));
+        if (size.touch) await press(trigger(name));
+        else await trigger(name).press("Space");
+        await page.waitForTimeout(820);
+        assert.ok(await page.getByRole("button", { name: /^EISD/, pressed: true }).isVisible());
+        await press(exit);
+        await trigger(name).waitFor();
+      }
       await page.waitForTimeout(800);
       assert.ok(await focused(trigger(name)), name);
       assert.deepEqual(await location(), initial);
@@ -174,10 +189,13 @@ scenario("Calendar states and public contribution counts", {
   reduce: true, expectedError: /429|503/,
 }, async (page) => {
   const days = [{ date: "2026-12-22", count: 0 }, { date: "2026-12-23", count: 3 }];
-  let reply;
+  let reply = { json: { days: null } };
   await page.route("**/api/github", (route) => route.fulfill(reply));
   await ready(page, "/about");
   await page.locator('[data-object="activity"] [data-open-object]').click();
+  await page.locator("[data-activity-toggle]").click();
+  await page.locator('[data-calendar="disconnected"]').waitFor();
+  await page.locator("[data-activity-toggle]").click();
   for (const [state, response] of [
     ["limited", { status: 429 }], ["failed", { status: 503 }], ["empty", { json: { days: [] } }],
     ["ready", { json: { days } }],
@@ -195,18 +213,103 @@ scenario("Calendar states and public contribution counts", {
   }
 });
 
-scenario("Spotify status uses only the current or recent track", { reduce: true }, async (page) => {
-  const track = { title: "Fixture", artist: "Artist", url: "https://open.spotify.com/track/fixture" };
-  let status;
-  await page.route("**/api/spotify", (route) => route.fulfill({ json: { status, track } }));
-  for (status of ["playing", "recent"]) {
+scenario("Organization and selection survive opening a record and returning", { reduce: true }, async page => {
+  await ready(page, "/about");
+  const trigger = page.locator('[data-object="activity"] [data-open-object]');
+  await trigger.click();
+  await page.getByRole("button", { name: /^CCI/ }).click();
+  await page.locator('[data-object="activity"] a[href="/record/cci"]').click();
+  await page.waitForURL("/record/cci");
+  await page.goBack();
+  await page.waitForURL("/about");
+  await trigger.click();
+  await page.getByRole("button", { name: /^CCI/, pressed: true }).waitFor();
+});
+
+for (const width of [320, 390, 1512]) {
+  scenario("GitHub calendar on the desk and in focus at " + width, {
+    width, height: 861, reduce: true, touch: width < 600,
+  }, async (page) => {
+    const days = Array.from({ length: 154 }, (_, index) => ({
+      date: new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10), count: index === 1 ? 9 : 0,
+    }));
+    let requests = 0;
+    await page.route("**/api/github", route => {
+      requests++;
+      return route.fulfill({ json: { days, year: 75 } });
+    });
     await ready(page, "/about");
+    const trigger = page.locator('[data-object="activity"] [data-open-object]');
+    await trigger.click();
+    assert.equal(requests, 0);
+    const toggle = page.locator("[data-activity-toggle]");
+    const before = await toggle.boundingBox();
+    await toggle.click();
+    const calendar = page.locator('[data-calendar="ready"]');
+    await calendar.waitFor();
+    const cell = calendar.locator('[data-count="9"]');
+    const shade = () => cell.evaluate(el => getComputedStyle(el).backgroundColor);
+    assert.equal(await shade(), "rgb(57, 211, 83)");
+    const after = await toggle.boundingBox();
+    assert.ok(Math.abs(before.y - after.y) < 1 && Math.abs(before.x + before.width - after.x - after.width) < 1);
+    await page.keyboard.press("Escape");
+    await trigger.waitFor();
+    assert.equal(await shade(), "rgb(235, 235, 235)");
+    await trigger.click();
+    await toggle.waitFor();
+    assert.equal(await shade(), "rgb(57, 211, 83)");
+    assert.equal(requests, 1);
+    assert.equal(await calendar.locator("[data-day]").count(), 154);
+    assert.equal(await calendar.locator("[data-contributions]").textContent(), "75/YR");
+    assert.match(await calendar.locator("time").textContent(), /\d\d:\d\dWIB/);
+    assert.ok(await calendar.evaluate(el => {
+      const bounds = el.getBoundingClientRect();
+      const last = el.querySelector("[data-day]:last-child").getBoundingClientRect();
+      const title = el.querySelector("strong").getBoundingClientRect();
+      const swap = el.parentElement.querySelector("button").getBoundingClientRect();
+      return last.bottom < bounds.bottom && last.right < bounds.right && title.right < swap.left;
+    }));
+    await fits(page);
+  });
+}
+
+scenario("Radio shows the current or recent track with album, duration and source icon", { reduce: true }, async (page) => {
+  const track = { title: "Fixture", artist: "Artist", album: "Debut", durationMs: 188000, url: "https://open.spotify.com/track/fixture" };
+  let status = "playing";
+  await page.route("**/api/spotify", (route) => route.fulfill({ json: { status, track, minutesAgo: 600 } }));
+  await ready(page, "/about");
+  for (status of ["playing", "recent"]) {
+    if (status === "recent") {
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    }
     const info = page.locator('[data-spotify="' + status + '"]');
     await info.waitFor();
     assert.equal(await info.locator("a").getAttribute("href"), track.url);
-    assert.match(await info.innerText(), status === "playing" ? /Now playing/ : /Last played/);
+    const text = await info.innerText();
+    assert.match(text, status === "playing" ? /radio::on-air/i : /radio::off-air[\s\S]*10h ago/i);
+    assert.match(text, /album::[\s\S]*debut[\s\S]*length::[\s\S]*3:08/i);
+    await info.locator('img[alt="Spotify"]').waitFor();
+    assert.doesNotMatch(text, /spotify/i);
+    assert.doesNotMatch(await page.locator('[data-object="vinyl"] [data-open-object]').getAttribute("aria-label"), /spotify/i);
     assert.equal(await info.locator("[data-playing]").getAttribute("data-playing"), String(status === "playing"));
   }
+  await page.waitForLoadState("networkidle");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await ready(page);
+  await page.locator('[data-spotify="recent"] [data-spotify-link]').waitFor();
+});
+
+scenario("Radio shows duration on a phone and keeps long names inside the display", { ...phone, reduce: true }, async page => {
+  const track = { title: "A very long title for a song in the music collection", artist: "Artist", album: "An album with an unusually long name", durationMs: 188000, url: "https://example.com/track" };
+  await page.route("**/api/spotify", route => route.fulfill({ json: { status: "recent", track, minutesAgo: 600 } }));
+  await ready(page, "/id/about");
+  await page.locator('[data-object="vinyl"] [data-open-object]').tap();
+  const info = page.locator('[data-spotify="recent"] [data-spotify-link]');
+  await info.waitFor();
+  assert.match(await info.innerText(), /10J LALU[\s\S]*DURASI::[\s\S]*3:08/i);
+  assert.ok(await info.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1));
+  await fits(page);
+  await shot(page, "vinyl-recent-phone");
 });
 
 scenario("Vinyl keeps one renderer while moving and responds to the pointer", { height: 861 }, async (page) => {

@@ -8,6 +8,33 @@ const state = (page) => page.evaluate(() => ({
   events: window.routeEvents, html: document.documentElement.className,
 }));
 
+scenario("A short trip away from Record reuses its 3D atlas and resumes drawing", {}, async page => {
+  await page.addInitScript(() => {
+    window.atlasContexts = new Set();
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+      const gl = getContext.call(this, kind, ...args);
+      if (kind === "webgl2" && args[0]?.powerPreference === "low-power" && gl) {
+        window.atlasContexts.add(gl);
+      }
+      return gl;
+    };
+  });
+  const first = page.locator("[data-book-slug].is-center [data-record-emblem] canvas");
+  await ready(page, shelf);
+  await first.waitFor();
+  for (const target of ["/motionlab", shelf]) {
+    await page.locator('.bar-nav__link[href="' + target + '"]').click();
+    await settled(page, target);
+  }
+  await first.waitFor();
+  assert.equal(await page.evaluate(() => window.atlasContexts.size), 1);
+  const print = () => first.evaluate(canvas => canvas.toDataURL());
+  const before = await print();
+  await page.waitForTimeout(260);
+  assert.notEqual(before, await print());
+});
+
 async function trace(page) {
   await page.evaluate(() => {
     window.routeEvents = [];

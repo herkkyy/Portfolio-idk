@@ -56,8 +56,8 @@ varying vec2 vUv;
 uniform sampler2D tWake;
 uniform vec2 uRes;
 uniform float uDark;
-uniform vec3 uRings[6];
-uniform float uHasRing;
+uniform vec4 uRings[6];
+uniform int uRingCount;
 
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -68,15 +68,12 @@ float hash12(vec2 p) {
 uniform float uScroll;
 uniform float uPitch;
 
-float waveAt(vec2 p, vec3 ring) {
-  if (ring.z < 0.0) return 0.0;
-  float reach = length(max(ring.xy, uRes - ring.xy)) / uRes.y + .08;
-  float radius = ring.z * (2.0 - ring.z) * reach;
-  float gap = radius - distance(p, ring.xy) / uRes.y;
-  float crest = exp(-400.0 * gap * gap);
-  float tail = step(0.0, gap) * (1.0 - smoothstep(0.0, .28, gap));
-  float fade = max(0.0, (ring.z - .7) / .3);
-  return .85 * (crest + .14 * tail) * (1.0 - fade * fade);
+float waveAt(vec2 p, vec4 ring) {
+  float gap = (ring.z - distance(p, ring.xy)) / uRes.y;
+  if (gap < -.055 || gap > .22) return 0.0;
+  vec3 offset = abs(gap - vec3(0., .086, .166));
+  vec3 crests = 1.0 - smoothstep(vec3(.0), vec3(.055, .042, .03), offset);
+  return ring.w * dot(crests, vec3(.86, .48, .24));
 }
 
 void main() {
@@ -91,8 +88,9 @@ void main() {
   vec2 center = screen - (local * lattice) * uPitch;
   vec2 uv = center / uRes;
   float energy = texture2D(tWake, vec2(uv.x, 1.0 - uv.y)).r;
-  if (uHasRing > .5) {
-    for (int i = 0; i < 6; i++) energy += waveAt(center, uRings[i]);
+  for (int i = 0; i < 6; i++) {
+    if (i >= uRingCount) break;
+    energy += waveAt(center, uRings[i]);
   }
   if (energy < .06 + .85 * hash12(floor(grid))) return;
   float ink = 1.0 - smoothstep(.27, .36, length(local));
@@ -126,7 +124,7 @@ export function PaperRippleCanvas() {
           Triangle,
           RenderTarget,
           Vec2,
-          Vec3,
+          Vec4,
         } = await import("ogl");
         if (disposed || !host.isConnected) return;
 
@@ -191,8 +189,8 @@ export function PaperRippleCanvas() {
         });
         const wakeMesh = new Mesh(gl, { geometry: geo, program: wakeProgram });
 
-        const ringVecs = Array.from({ length: 6 }, () => new Vec3(0, 0, -1));
-        const ringStarts = new Float64Array(6).fill(-1e9);
+        const rings = Array.from({ length: 6 }, () => ({ x: 0, y: 0, start: -Infinity, reach: 0 }));
+        const ringVecs = rings.map(() => new Vec4());
         let ringCursor = 0;
         let lastRing = -Infinity;
 
@@ -206,7 +204,7 @@ export function PaperRippleCanvas() {
             uRes: { value: new Vec2(window.innerWidth, window.innerHeight) },
             uDark: { value: isDarkNow() },
             uRings: { value: ringVecs },
-            uHasRing: { value: 0 },
+            uRingCount: { value: 0 },
             uPitch: { value: 6 / dpr },
             uScroll: { value: 0 },
           },
@@ -216,8 +214,11 @@ export function PaperRippleCanvas() {
         let targetDark = isDarkNow();
         let currentDark = targetDark;
         let lastFrameTime = performance.now();
-        let lastActivity = lastFrameTime;
+        let trailUntil = 0;
         let awake = false;
+        let tap: PointerEvent | null = null;
+        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+        const suspended = () => document.hidden || reduced.matches || !!document.documentElement.dataset.veilNav;
 
         let scroll = window.scrollY * PARALLAX;
         let ptr = { x: -1, y: -1, time: 0, ready: false };
@@ -242,27 +243,30 @@ export function PaperRippleCanvas() {
         };
         resize();
 
-        const tick = () => {
-          const now = performance.now();
-          const dt = Math.min(0.1, Math.max(0.004, (now - lastFrameTime) / 1000));
-          lastFrameTime = now;
+        const clearTrail = () => {
+          renderer.bindFramebuffer(rtA);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          renderer.bindFramebuffer();
+          pendingForce = 0;
+          trailUntil = 0;
+          ptr.ready = false;
+        };
 
-          // Time-based easing so dark <-> light transitions finish smoothly regardless of FPS
-          const lerpAlpha = 1 - Math.exp(-dt * 14);
-          currentDark += (targetDark - currentDark) * lerpAlpha;
-          if (Math.abs(targetDark - currentDark) < 0.002) {
-            currentDark = targetDark;
-          }
-          compProgram.uniforms.uDark.value = currentDark;
+        const stop = () => {
+          if (suspended()) tap = null;
+          if (!awake) return;
+          gsap.ticker.remove(tick);
+          awake = false;
+          if (trailUntil) clearTrail();
+          for (const ring of rings) ring.start = -Infinity;
+          gl.clear(gl.COLOR_BUFFER_BIT);
+        };
 
-          const frames = Math.min(3, dt * 60);
+        const advanceTrail = (frames: number, shift: number) => {
           const follow = 1 - Math.pow(.86, frames);
           pendingSplatX += (ptr.x - pendingSplatX) * follow;
           pendingSplatY += (ptr.y - pendingSplatY) * follow;
-          const nextScroll = window.scrollY * PARALLAX;
-          wakeProgram.uniforms.uShift.value = (nextScroll - scroll) / window.innerHeight;
-          scroll = nextScroll;
-          compProgram.uniforms.uScroll.value = scroll;
+          wakeProgram.uniforms.uShift.value = shift;
           wakeProgram.uniforms.tPrev.value = rtA.texture;
           wakeProgram.uniforms.uSplat.value.set(pendingSplatX, pendingSplatY);
           wakeProgram.uniforms.uDir.value.set(pendingDirX, pendingDirY);
@@ -274,42 +278,44 @@ export function PaperRippleCanvas() {
           rtB = tmp;
           pendingForce *= Math.pow(.82, frames);
           if (pendingForce < 0.004) pendingForce = 0;
+        };
 
+        const tick = () => {
+          const now = performance.now();
+          const dt = Math.min(0.1, Math.max(0.004, (now - lastFrameTime) / 1000));
+          lastFrameTime = now;
+
+          const lerpAlpha = 1 - Math.exp(-dt * 14);
+          currentDark += (targetDark - currentDark) * lerpAlpha;
+          if (Math.abs(targetDark - currentDark) < 0.002) {
+            currentDark = targetDark;
+          }
+          compProgram.uniforms.uDark.value = currentDark;
+
+          const nextScroll = window.scrollY * PARALLAX;
+          if (now < trailUntil) advanceTrail(Math.min(3, dt * 60), (nextScroll - scroll) / window.innerHeight);
+          else if (trailUntil) clearTrail();
+          scroll = nextScroll;
+          compProgram.uniforms.uScroll.value = scroll;
+
+          // Pack only live waves. Radius and damping are shared by every dot.
           let activeRings = 0;
-          for (let i = 0; i < 6; i++) {
-            const elapsed = now - ringStarts[i];
-            if (elapsed >= 0 && elapsed <= RING_LIFE) {
-              ringVecs[i].z = elapsed / RING_LIFE;
-              activeRings++;
-            } else {
-              ringVecs[i].z = -1;
-            }
+          for (const { x, y, start, reach } of rings) {
+            const phase = (now - start) / RING_LIFE;
+            if (phase >= 1) continue;
+            const fade = Math.max(0, (phase - .65) / .35);
+            ringVecs[activeRings++].set(x, y, phase * (2 - phase) * reach, 1 - fade * fade);
           }
 
-          compProgram.uniforms.uHasRing.value = activeRings;
+          if (!activeRings && !trailUntil) return stop();
+          compProgram.uniforms.uRingCount.value = activeRings;
           compProgram.uniforms.tWake.value = rtA.texture;
           renderer.render({ scene: compMesh });
-
-          const themeSettled = Math.abs(targetDark - currentDark) < 0.003;
-          if (
-            activeRings === 0 &&
-            themeSettled &&
-            now - lastActivity > 1100 &&
-            awake
-          ) {
-            gl.bindFramebuffer(gl.FRAMEBUFFER, rtA.buffer);
-            gl.clear(gl.COLOR_BUFFER_BIT);
-            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-            gl.clear(gl.COLOR_BUFFER_BIT);
-            awake = false;
-            gsap.ticker.remove(tick);
-          }
         };
 
         const wakeLoop = () => {
-          lastActivity = performance.now();
-          if (!awake && !disposed && !document.hidden && !prefersReducedMotion()) {
-            lastFrameTime = lastActivity;
+          if (!awake && !disposed && !suspended()) {
+            lastFrameTime = performance.now();
             scroll = window.scrollY * PARALLAX;
             awake = true;
             gsap.ticker.add(tick);
@@ -317,6 +323,10 @@ export function PaperRippleCanvas() {
         };
 
         const onMove = (e: PointerEvent) => {
+          if (tap && e.pointerId === tap.pointerId && Math.hypot(e.clientX - tap.clientX, e.clientY - tap.clientY) >= 6) {
+            tap = null;
+          }
+          if (e.pointerType === "touch" || suspended()) return;
           if (e.target instanceof Element && e.target.closest("[data-portfolio-cover], [data-no-wake]")) {
             ptr.ready = false;
             return;
@@ -338,84 +348,75 @@ export function PaperRippleCanvas() {
               pendingDirX += (dx / distance - pendingDirX) * .2;
               pendingDirY += (dy / distance - pendingDirY) * .2;
               pendingForce = Math.min(.35, pendingForce + speed * .05);
+              trailUntil = performance.now() + 1100;
               wakeLoop();
             }
           }
           ptr = { x: nx, y: ny, time: e.timeStamp, ready: true };
         };
 
-        const onDown = (e: PointerEvent) => {
-          const target = e.target as Element | null;
+        const pulse = (e: PointerEvent) => {
           const now = performance.now();
-          if (
-            e.button !== 0 || now - lastRing < 150 ||
-            target?.closest(
-              "a, button, input, select, textarea, label, summary, [role='button'], [data-handle], [data-no-pulse], [data-lab], [data-portfolio-cover]"
-            )
-          ) {
-            return;
-          }
-          ringVecs[ringCursor].set(e.clientX, e.clientY, 0.001);
-          lastRing = ringStarts[ringCursor] = now;
-          ringCursor = (ringCursor + 1) % 6;
+          if (suspended() || now - lastRing < 80) return;
+          // The sticky canvas slides upward when the footer comes into view.
+          const bounds = host.getBoundingClientRect();
+          const x = (e.clientX - bounds.left) * window.innerWidth / bounds.width;
+          const y = (e.clientY - bounds.top) * window.innerHeight / bounds.height;
+          if (!(x >= 0 && y >= 0 && x <= window.innerWidth && y <= window.innerHeight)) return;
+          const reach = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)) + window.innerHeight * .08;
+          rings[ringCursor] = { x, y, start: now, reach };
+          lastRing = now;
+          ringCursor = (ringCursor + 1) % rings.length;
           wakeLoop();
         };
 
-        const onResize = () => {
-          resize();
-          wakeLoop();
+        const onDown = (e: PointerEvent) => {
+          tap = null;
+          if (e.button !== 0 || !e.isPrimary || suspended() || !(e.target instanceof Element)) return;
+          if (!e.target.closest(".page-sheet") || e.target.closest(
+            "a, button, input, select, textarea, label, summary, [role='button'], [data-handle], [data-work-media], [data-no-pulse], [data-portfolio-cover]"
+          )) return;
+          // Let scrolling and draggable surfaces claim the gesture first.
+          if (e.pointerType === "touch" || e.target.closest("[data-pulse-on-tap], [data-books-stage]")) tap = e;
+          else pulse(e);
+        };
+
+        const onUp = (e: PointerEvent) => {
+          if (tap?.pointerId !== e.pointerId) return;
+          if (e.timeStamp - tap.timeStamp < 450 && Math.hypot(e.clientX - tap.clientX, e.clientY - tap.clientY) < 6) {
+            pulse(tap);
+          }
+          tap = null;
         };
 
         const mo = new MutationObserver(() => {
+          if (suspended()) stop();
           targetDark = isDarkNow();
           if (!awake) currentDark = targetDark;
         });
         mo.observe(document.documentElement, {
           attributes: true,
-          attributeFilter: ["data-theme"],
+          attributeFilter: ["data-theme", "data-veil-nav"],
         });
 
-        let tapDownX = 0;
-        let tapDownY = 0;
-        let tapDownAt = 0;
-
-        const onTouchStart = (e: PointerEvent) => {
-          tapDownX = e.clientX;
-          tapDownY = e.clientY;
-          tapDownAt = performance.now();
-        };
-
-        const onTouchEnd = (e: PointerEvent) => {
-          if (
-            performance.now() - tapDownAt < 280 &&
-            Math.hypot(e.clientX - tapDownX, e.clientY - tapDownY) < 10
-          ) {
-            onDown(e);
-          }
-        };
-
-        if (!touchMode) {
-          window.addEventListener("pointermove", onMove, { passive: true });
-          window.addEventListener("pointerdown", onDown, { passive: true });
-        } else {
-          // On touch screens, avoid waking the 2-pass FBO during drag-scrolling; ripple only on stationary taps
-          window.addEventListener("pointerdown", onTouchStart, { passive: true });
-          window.addEventListener("pointerup", onTouchEnd, { passive: true });
-        }
-        window.addEventListener("resize", onResize, { passive: true });
+        const controller = new AbortController();
+        const events = { passive: true, signal: controller.signal };
+        window.addEventListener("pointermove", onMove, events);
+        window.addEventListener("pointerdown", onDown, events);
+        window.addEventListener("pointerup", onUp, events);
+        window.addEventListener("pointercancel", () => { tap = null; }, events);
+        window.addEventListener("resize", resize, events);
+        document.addEventListener("visibilitychange", stop, events);
+        reduced.addEventListener("change", stop, events);
 
         cleanupFn = () => {
+          controller.abort();
           if (awake) gsap.ticker.remove(tick);
           geo.remove();
           compProgram.remove();
           wakeProgram.remove();
           gl.getExtension("WEBGL_lose_context")?.loseContext();
           mo.disconnect();
-          window.removeEventListener("pointermove", onMove);
-          window.removeEventListener("pointerdown", onDown);
-          window.removeEventListener("pointerdown", onTouchStart);
-          window.removeEventListener("pointerup", onTouchEnd);
-          window.removeEventListener("resize", onResize);
           host.innerHTML = "";
         };
       } catch {

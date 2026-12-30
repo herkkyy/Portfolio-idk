@@ -11,11 +11,14 @@ import { onVeilReveal } from "@/engine/veil";
 import { Postcard, Vinyl, useSpotify } from "./DeskObjects";
 import { holdPiece, makeRoom } from "./deskMotion";
 import { useVinylDeck } from "./VinylDeck";
-import { Activity } from "./Activity";
+import { Activity, type ActivitySelection } from "./Activity";
 import { AboutLetter, type Panel } from "./AboutLetter";
 import styles from "./AboutDesk.module.css";
 
 type Item = "postcard" | "activity" | "vinyl";
+
+// The desk and its dialog mount separate cards. Remember the choice across client-side trips to Record.
+let lastActivity: ActivitySelection = { source: "roles", selected: 2 };
 
 function ObjectTrigger({ label, select }: { label: string; select: () => void }) {
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -63,6 +66,7 @@ export function AboutDesk({ lang }: { lang: Lang }) {
   const { cmdkOpen } = useUi();
   const [active, setActive] = useState<Item | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [activity, setActivity] = useState(lastActivity);
   const desk = useRef<HTMLElement>(null);
   const spotify = useSpotify(desk, active === "vinyl", album);
   const attach = useVinylDeck(spotify, album);
@@ -77,7 +81,7 @@ export function AboutDesk({ lang }: { lang: Lang }) {
   const labels = {
     postcard: id ? "Kartu pos Rizky" : "Rizky’s postcard",
     activity: id ? "Aktivitas" : "Activity",
-    vinyl: id ? "Vinil Spotify" : "Spotify vinyl",
+    vinyl: id ? "Pemutar vinil" : "Record player",
   };
   if (album && active) {
     setActive(null);
@@ -203,7 +207,11 @@ export function AboutDesk({ lang }: { lang: Lang }) {
   };
   const pieces: Record<Item, ReactNode> = {
     postcard: <Postcard lang={lang} open={setPanel} />,
-    activity: <Activity lang={lang} focused={active === "activity"} />,
+    activity: <Activity lang={lang} focused={active === "activity"} selection={activity}
+      onSelect={choice => {
+        lastActivity = choice;
+        setActivity(choice);
+      }} />,
     vinyl: <Vinyl lang={lang} spotify={spotify} attach={attach} />,
   };
 

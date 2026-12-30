@@ -1,14 +1,20 @@
 type Track = {
   title: string; artist: string; url: string;
-  art?: string; durationMs?: number; progressMs?: number;
+  album?: string; durationMs?: number; progressMs?: number;
 };
 type SpotifyItem = {
   type?: string; is_local?: boolean; id?: string; name?: string;
   artists?: { name: string }[]; duration_ms?: number;
-  album?: { images?: { url: string; width: number }[] };
+  album?: { name?: string };
 };
-type Status = { status: "playing" | "recent"; track: Track } | { status: "unavailable" };
+export type RadioStatus = {
+  status: "playing" | "recent";
+  track: Track;
+  minutesAgo?: number;
+};
+type Status = RadioStatus | { status: "unavailable" };
 type Observation = { time: number; track: Track };
+type Play = { played_at: string; track: SpotifyItem | null };
 
 function publicTrack(item: SpotifyItem | null, progress?: number) {
   if (!item || item.is_local || item.type !== "track" || !item.name?.trim() ||
@@ -16,8 +22,7 @@ function publicTrack(item: SpotifyItem | null, progress?: number) {
   const artist = item.artists?.map((a) => a.name).filter(Boolean).join(", ");
   if (!artist) return;
   const track: Track = { title: item.name, artist, url: "https://open.spotify.com/track/" + item.id };
-  const images = item.album?.images?.filter(image => /^https:\/\/i\.scdn\.co\/image\/[a-zA-Z0-9]+$/.test(image.url));
-  if (images?.length) track.art = (images.find(image => image.width === 300) ?? images[0]).url;
+  if (item.album?.name?.trim()) track.album = item.album.name;
   const duration = item.duration_ms;
   if (duration && Number.isSafeInteger(duration) && duration > 0) {
     track.durationMs = duration;
@@ -56,7 +61,12 @@ export function spotifyStatus(clientId: string, refreshToken: string) {
         method: "POST",
         body: new URLSearchParams({ grant_type: "refresh_token", client_id: clientId, refresh_token: refreshToken }),
       });
-      if (!response.ok) throw new Error("Authorization unavailable");
+      if (!response.ok) {
+        if (response.status === 400 && (await response.json()).error === "invalid_grant") {
+          refreshToken = "";
+        }
+        throw new Error("Authorization unavailable");
+      }
       const token = await response.json();
       if (!token.access_token) throw new Error("Missing authorization");
       access = token.access_token;
@@ -75,22 +85,26 @@ export function spotifyStatus(clientId: string, refreshToken: string) {
     const response = await read("currently-playing");
     const current = response.status === 204 ? null : await response.json();
     const track = current?.currently_playing_type === "track" && publicTrack(current.item, current.progress_ms);
-    if (track && current.is_playing) {
-      observed = { time: Date.now(), track };
+    const now = Date.now();
+    const playing = track && current.is_playing;
+    if (playing) {
+      observed = { time: now, track };
       return { status: "playing", track };
-    }
-    // A paused item can be newer than Spotify's playback history.
-    if (track && current.timestamp > (observed?.time ?? 0)) {
+    } else if (track && current.timestamp > (observed?.time ?? 0) && current.timestamp <= now) {
+      // Paused playback can be newer than the available history.
       observed = { track, time: current.timestamp };
     }
     const history = await read("recently-played?limit=5");
-    const entries = history.status === 204 ? [] : (await history.json()).items;
+    const entries: Play[] = history.status === 204 ? [] : (await history.json()).items;
     for (const entry of entries) {
-      const recent = publicTrack(entry.track);
       const time = Date.parse(entry.played_at);
-      if (recent && time > (observed?.time ?? 0)) observed = { track: recent, time };
+      if (!Number.isFinite(time) || time <= (observed?.time ?? 0) || time > now) continue;
+      const recent = publicTrack(entry.track);
+      if (recent) observed = { track: recent, time };
     }
-    return observed ? { status: "recent", track: observed.track } : unavailable;
+    if (!observed) return unavailable;
+    return { status: "recent", track: observed.track,
+      minutesAgo: Math.floor((now - observed.time) / 60_000) };
   }
 
   return async () => {
@@ -98,7 +112,7 @@ export function spotifyStatus(clientId: string, refreshToken: string) {
     if (Date.now() >= Math.max(validUntil, retryAt)) {
       pending ??= inspect().catch(() => unavailable).then((body) => {
         cached = body;
-        validUntil = Date.now() + (body.status === "unavailable" ? 60_000 : 29_000);
+        validUntil = Date.now() + (body.status === "unavailable" ? 15_000 : 29_000);
         pending = undefined;
         return body;
       });

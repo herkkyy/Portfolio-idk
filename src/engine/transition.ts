@@ -99,7 +99,7 @@ let current: Transition = {
     const tw = gsap.to(veilState, {
       uTop: -0.08,
       duration: VEIL_TIMINGS.navCoverDuration,
-      ease: "power2.inOut",
+      ease: "power1.inOut",
       onUpdate: () => {
         syncVeilDom();
         if (!dispatched && veilState.uTop <= 0.14) {
@@ -135,7 +135,7 @@ let current: Transition = {
     tl.to(veilState, {
       uBot: 1.08,
       duration: VEIL_TIMINGS.navUncoverDuration,
-      ease: "power2.inOut",
+      ease: "power1.inOut",
       onUpdate: () => {
         syncVeilDom();
         if (!veilState.navRevealed && tl.progress() >= VEIL_TIMINGS.navRevealAt) {

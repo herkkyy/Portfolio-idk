@@ -82,7 +82,7 @@ export function ProjectField({ mode, items, active, onSelect, heading }: {
       ref={stage}
       className={`${styles.stage} ${styles[mode]} ${reduced ? styles.calm : styles.loop}`}
       data-lenis-prevent
-      data-no-pulse
+      data-pulse-on-tap
       onDragStart={(event) => event.preventDefault()}
     >
       <h1 className="sr-only">{heading}</h1>

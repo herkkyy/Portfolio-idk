@@ -1,50 +1,80 @@
 import { gsap } from "gsap";
 import { waitForFrameRun } from "@/engine/frameReady";
 
+function drawBandung(timeline: gsap.core.Timeline, drawing: SVGSVGElement, zoom: number) {
+  const paths = drawing.querySelectorAll("path");
+  timeline.set(paths, {
+    attr: { pathLength: 100 }, strokeDasharray: 100, strokeDashoffset: 100, visibility: "hidden",
+  }, 0);
+
+  const ink = (part: string, start: number, duration: number, spread: number) => {
+    const strokes = drawing.querySelectorAll(`[data-ink-part="${part}"] path`);
+    timeline.to(strokes, {
+      strokeDashoffset: 0, visibility: "visible", duration, stagger: { amount: spread }, ease: "sine.inOut",
+    }, zoom + start);
+  };
+
+  // The first edge and spire must already cross the frame as the camera pulls back.
+  timeline.to(paths[0], {
+    strokeDashoffset: 0, visibility: "visible", duration: .94, ease: "sine.inOut",
+  }, zoom - .55);
+  ink("tower", -.47, .84, 1.02);
+  ink("facade", .42, 1.08, .96);
+  ink("wings", .88, 1.25, 1.37);
+  ink("skyline", 1.04, 1.44, 2.08);
+  ink("windows", 2.03, 1.04, 1.2);
+  ink("palms", 2.18, 1.12, 1.36);
+  ink("streets", 2.68, 1.12, 1.45);
+  ink("fronds", 3.11, .96, 1.08);
+  ink("ground", 3.38, 1.07, 1.12);
+  ink("shadows", 3.61, .78, 1.08);
+  ink("details", 3.93, .94, 1.03);
+  timeline.set(paths, { clearProps: "strokeDasharray,strokeDashoffset,visibility" }, zoom + 5.95);
+}
+
 export function coverIntro(
-  cover: HTMLElement, drawing: SVGSVGElement, name: HTMLElement,
-  strokes: SVGPathElement[], complete: () => void,
+  cover: HTMLElement, drawing: SVGSVGElement, name: HTMLElement, complete: () => void,
 ) {
   const full = cover.hasAttribute("data-first-visit");
   const lift = full ? 10.7 : .16;
   const timeline = gsap.timeline({ onComplete: complete });
-  const signature = cover.querySelector("[data-signature]");
-  const line = cover.querySelector("[data-opening-line]")!;
 
   if (full) {
-    const lead = Math.max(60, parseFloat(getComputedStyle(strokes[0]).strokeDashoffset) || 99.6);
-    const lengths = strokes.map(path => path.pathLength.baseVal || path.getTotalLength() + 1);
-    const length = (i: number) => lengths[i];
-    const [roof, spire, ...details] = strokes;
+    const signature = cover.querySelector("[data-signature]");
+    const line = cover.querySelector("[data-opening-line]")!;
+    const study = cover.querySelector<SVGSVGElement>("[data-ink-study]")!;
+    const [roof, arch, corner, eave] = study.querySelectorAll("path");
+    const lead = parseFloat(getComputedStyle(roof).strokeDashoffset);
     const view = drawing.getAttribute("viewBox")!;
-    const narrow = cover.clientWidth < cover.clientHeight;
+    const zoom = 4.28;
     let readyForZoom = false;
     cover.dataset.ink = "true";
+
+    drawBandung(timeline, drawing, zoom);
     timeline
-      .set(strokes, { strokeDasharray: length, strokeDashoffset: length }, 0)
-      .set(strokes, { visibility: "hidden" }, 0)
-      .set(drawing, { opacity: 1, yPercent: 72, attr: { viewBox: narrow ? "680 360 140 126" : "633 348 234 162" } }, 0)
-      .fromTo(roof, { strokeDashoffset: lead }, {
-        visibility: "visible", strokeDashoffset: 0, duration: 7.05,
-        ease: (p: number) => .52 * p + .24 * (1 - Math.cos(Math.PI * p)),
-      }, 0)
+      .set(drawing, { opacity: 0, yPercent: 72, attr: { viewBox: "761 411 16 7.466667" } }, 0)
+      .fromTo(roof, { strokeDashoffset: Number.isFinite(lead) ? lead : 100 },
+        { strokeDashoffset: 0, duration: 3.1, ease: "sine.inOut" }, 0)
       .call(() => { cover.dataset.warm = "true"; }, [], .62)
-      .to(spire, { visibility: "visible", strokeDashoffset: 0, duration: 2.82, ease: "power1.inOut" }, 4.73)
-      .to(signature, { opacity: 0, duration: .68, ease: "sine.inOut" }, 2.86)
-      .set(line, { opacity: 1 }, 3.34)
+      .to(arch, { strokeDashoffset: 0, duration: 2.65, ease: "sine.inOut" }, 1)
+      .to(corner, { strokeDashoffset: 0, duration: 1.12, ease: "sine.inOut" }, 2.57)
+      .to(eave, { strokeDashoffset: 0, duration: 1.24, ease: "power1.inOut" }, 2.98)
+      .to(signature, { opacity: 0, duration: .64, ease: "sine.inOut" }, 2.88)
+      .set(line, { opacity: 1 }, 1.08)
       .fromTo(line.querySelectorAll("span span"), { opacity: 0, yPercent: 58, filter: "blur(4px)" },
-        { opacity: 1, yPercent: 0, filter: "blur(0px)", duration: .7, stagger: .045, ease: "power3.out" }, 3.34)
+        { opacity: 1, yPercent: 0, filter: "blur(0px)", duration: .7, stagger: .045, ease: "power3.out" }, 1.08)
       .call(() => {
         const fonts = Promise.race([document.fonts.ready, new Promise(resolve => setTimeout(resolve, 600))]);
         fonts.then(() => waitForFrameRun()).then(() => {
           readyForZoom = true;
           if (timeline.isActive()) timeline.timeScale(1);
         });
-      }, [], 5.06)
-      // Keep drawing even if the camera needs to wait for a busy device.
-      .call(() => { if (!readyForZoom) timeline.timeScale(.55); }, [], 5.44)
-      .to(drawing, { attr: { viewBox: view }, duration: 2.18, ease: "power2.inOut" }, 6.33)
-      .to(details, { visibility: "visible", strokeDashoffset: 0, duration: 1.06, stagger: { amount: 2.84 }, ease: "power1.inOut" }, 6.53)
+      }, [], 3.12)
+      .call(() => { if (!readyForZoom) timeline.timeScale(.55); }, [], 3.62)
+      .to([roof, arch, corner, eave], { opacity: 0, duration: .58, stagger: .14, ease: "sine.inOut" }, 3.8)
+      .set(drawing, { opacity: 1 }, zoom)
+      .to(drawing, { attr: { viewBox: view }, duration: lift - zoom,
+        ease: (p: number) => (1 - .86 * (1 - p) ** 10 - .14 * (1 - p) ** 2) ** 2 }, zoom)
       .to(line, { opacity: 0, y: -10, duration: .58, ease: "sine.inOut" }, lift - .62);
   } else {
     cover.dataset.ink = "true";

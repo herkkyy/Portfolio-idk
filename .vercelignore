@@ -1,0 +1,13 @@
+/*
+!/src
+!/public
+!/package.json
+!/package-lock.json
+!/next.config.ts
+!/tsconfig.json
+!/eslint.config.mjs
+**/.DS_Store
+**/.env*
+**/*.pem
+**/*cv-rizky*
+**/spotify.json

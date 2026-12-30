@@ -125,14 +125,6 @@ export function StickyFooter() {
           <div className="sticky-foot__col">
             <span className="sticky-foot__head">{dict.footer.colDirect}</span>
             <div className="sticky-foot__links">
-              <a
-                href={SITE_META.cvUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-no-transition
-              >
-                {dict.footer.cvPlaceholderLabel}
-              </a>
               <button
                 type="button"
                 className="sticky-foot__cmdk"

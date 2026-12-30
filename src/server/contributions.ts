@@ -2,8 +2,9 @@ type Day = { date: string; count: number };
 type Result = { days: Day[] | null; status: number; seconds: number };
 
 function calendar(days: Day[]) {
-  const sorted = days.sort((a, b) => a.date.localeCompare(b.date)).slice(-26 * 7);
-  if (sorted.length !== 182 || sorted.some(({ date, count }, index) =>
+  // GitHub's calendar starts on a week boundary and may include extra days.
+  const sorted = days.sort((a, b) => a.date.localeCompare(b.date)).slice(-365);
+  if (sorted.length !== 365 || sorted.some(({ date, count }, index) =>
     !/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date)) ||
     !Number.isSafeInteger(count) || count < 0 ||
     (index && Date.parse(date) - Date.parse(sorted[index - 1].date) !== 86400000)

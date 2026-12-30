@@ -20,7 +20,8 @@ for (const [lang, options] of [["en", { width: 1440, height: 774 }], ["id", phon
       assert.equal(await page.locator(".dossier-pager a").count(), 2);
       for (const chapter of await page.locator(".dossier-chapter").all()) {
         assert.ok(await chapter.locator(".dossier-chapter__body").count() >= 2);
-        for (const link of await chapter.locator("a[href^='/']:not([href$='.pdf'])").all()) {
+        assert.equal(await chapter.locator("a[href$='.pdf']").count(), 0);
+        for (const link of await chapter.locator("a[href^='/']").all()) {
           assert.equal((await link.getAttribute("href")).startsWith("/id/"), lang === "id");
         }
       }
@@ -70,6 +71,10 @@ for (const [lang, options] of [["en", { width: 1440, height: 774 }], ["id", phon
           assert.equal(current(page), path);
           assert.equal(await page.evaluate(() => scrollY), y);
         }
+      } else if (slug === "produktifkuy") {
+        assert.equal(await page.locator("#sec-links a, .dossier-credits__list").count(), 0);
+        assert.equal(await page.locator("#sec-links h2").textContent(), lang === "id" ? "Perangkat kerja" : "Tools");
+        assert.match(await page.locator("#sec-links").innerText(), /Jira|Slack/i);
       } else {
         assert.ok(await page.locator("#sec-evidence a, #sec-links a").count());
       }

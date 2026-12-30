@@ -21,14 +21,16 @@ function watchBoot() {
   function sample(t) {
     const cover = query("[data-portfolio-cover]");
     const name = query("[data-kinetic-name]");
-    const stroke = query("#top > svg path");
+    const stroke = query("[data-ink-study] path");
     const pair = query("[data-pair]");
     frames.push({
       t, draws, y: scrollY, building: cover?.dataset.building, top: name?.getBoundingClientRect().top,
       upper: pair?.firstElementChild.getBoundingClientRect().height,
       lower: pair?.lastElementChild.getBoundingClientRect().height,
-      width: stroke?.ownerSVGElement.viewBox.baseVal.width,
+      width: query("#top > svg:not([data-ink-study])")?.viewBox.baseVal.width,
       dash: parseFloat(stroke?.style.strokeDashoffset || "0"),
+      wing: parseFloat(query('[data-ink-part="wings"] path')?.style.strokeDashoffset || "0"),
+      detail: parseFloat(query('[data-ink-part="details"] path')?.style.strokeDashoffset || "0"),
       oldLoader: !!query("[data-veil-boot]")?.offsetHeight,
     });
     draws = 0;
@@ -66,7 +68,16 @@ for (const n of [1, 2]) {
     assert.ok(moving.some(row => row.dash > 1), "ink strokes are drawn");
     assert.ok(moving.at(-1).t - moving[0].t > 13100, "opening should leave time for the drawing");
     assert.ok(moving.every(row => row.y === 0));
-    assert.ok(moving.some(row => row.width < 300) && moving.at(-1).width === 1500);
+    const zoom = moving.filter(row => row.width > 16 && row.width < 1500);
+    assert.ok(moving.some(row => row.width === 16) && moving.at(-1).width === 1500);
+    assert.ok(zoom.length > 2 && zoom.every((row, i) => i === 0 || row.width >= zoom[i - 1].width));
+    const halfway = zoom.find(row => row.width >= 750);
+    assert.ok(zoom.some(row => row.wing > 10 && row.wing < 90 && row.detail === 100),
+      "the facade is drawn before the final details");
+    assert.ok(zoom.some(row => row.detail > 10 && row.detail < 90 && row.wing === 0),
+      "the drawing continues through the camera move");
+    assert.equal(frames.at(-1).detail, 0);
+    assert.ok(halfway.t - zoom[0].t < (zoom.at(-1).t - zoom[0].t) * .35, "the camera eases into the full view");
     assert.ok(moving.some(row => row.upper > 140 && row.lower === 0), "RIZKY leads HERLY");
     assert.ok(Math.abs(frames.at(-1).upper + frames.at(-1).lower - moving.at(-1).upper - moving.at(-1).lower) < 1,
       "the letters must keep their proportions after cleanup");
@@ -117,7 +128,7 @@ scenario("Touch and wheel cannot bypass Home before or after hydration", { ...ph
   };
   try {
     await page.goto("/id", { waitUntil: "commit" });
-    await page.locator('html[data-boot-lock="home"] #top:not([data-ink]) > svg path').first().waitFor();
+    await page.locator('html[data-boot-lock="home"] #top:not([data-ink]) [data-ink-study] path').first().waitFor();
     await swipe();
     await page.mouse.wheel(0, 780);
     await page.keyboard.press("End");

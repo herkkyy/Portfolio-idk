@@ -228,7 +228,6 @@ export function getChapterParagraphs(book: ExperienceDossierBook, lang: Lang): C
         paragraph(
           "Participants also gave us feedback after the program. I summarised their comments for the team so we could use them when planning how to run the next cycle.",
           "Setelah program selesai, peserta juga memberi masukan. Aku merangkum tanggapan mereka untuk tim agar bisa kami pakai saat menyusun pelaksanaan siklus berikutnya.",
-          book.links.find((entry) => entry.href.endsWith(".pdf")),
         ),
       ],
     },

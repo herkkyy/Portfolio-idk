@@ -43,79 +43,139 @@ function Roles({ lang, row }: { lang: Lang; row: typeof rows[number] }) {
 }
 
 type Day = { date: string; count: number };
-type Calendar = "loading" | "failed" | "disconnected" | "limited" | Day[];
+type Counts = { days: Day[]; year?: number };
+type Calendar = "loading" | "failed" | "disconnected" | "limited" | Counts;
+const bandung = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit",
+});
+
+function BandungTime() {
+  const [clock, setClock] = useState("––:––");
+  useEffect(() => {
+    let timer: number;
+    const tick = () => {
+      setClock(bandung.format());
+      timer = window.setTimeout(tick, 60000 - Date.now() % 60000);
+    };
+    tick();
+    return () => clearTimeout(timer);
+  }, []);
+  return <time>{clock}WIB</time>;
+}
+
+// The desk and dialog mount separately. Keep the graph visible throughout the handoff.
+let saved: { counts: Counts; until: number } | undefined;
+let pending: Promise<Calendar> | undefined;
+
+async function loadCalendar(): Promise<Calendar> {
+  try {
+    const response = await fetch("/api/github");
+    if (!response.ok) return response.status === 429 ? "limited" : "failed";
+    const { days, year } = await response.json();
+    if (days === null) return "disconnected";
+    if (!Array.isArray(days)) return "failed";
+    const counts = { days, year };
+    if (days.length) saved = { counts, until: Date.now() + 300000 };
+    return counts;
+  } catch {
+    return "failed";
+  } finally {
+    pending = undefined;
+  }
+}
 
 function Contributions({ lang }: { lang: Lang }) {
-  const [calendar, setCalendar] = useState<Calendar>("loading");
   const id = lang === "id";
+  const [calendar, setCalendar] = useState<Calendar>(() =>
+    saved && saved.until > Date.now() ? saved.counts : "loading");
   useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    async function load() {
-      try {
-        const response = await fetch("/api/github", { signal });
-        if (!response.ok) {
-          setCalendar(response.status === 429 ? "limited" : "failed");
-          return;
-        }
-        const { days } = await response.json();
-        setCalendar(days === null ? "disconnected" : Array.isArray(days) ? days : "failed");
-      } catch {
-        if (!signal.aborted) setCalendar("failed");
-      }
-    }
-    load();
-    return () => controller.abort();
-  }, []);
+    if (calendar !== "loading") return;
+    let active = true;
+    pending ??= loadCalendar();
+    pending.then(data => {
+      if (active) setCalendar(data);
+    });
+    return () => {
+      active = false;
+    };
+  }, [calendar]);
+  const days = typeof calendar === "string" ? [] : calendar.days;
+  const recent = days.reduce((sum, day) => sum + day.count, 0);
+  const year = typeof calendar === "string" ? undefined : calendar.year;
+  const state = typeof calendar === "string" ? calendar : recent ? "ready" : "empty";
+  const total = year ?? recent;
+  const label = id ? "kontribusi" : "contributions";
   const messages = {
     loading: id ? "Memuat kontribusi…" : "Loading contributions…",
-    failed: id ? "Kontribusi gagal dimuat." : "Couldn’t load contributions.",
+    failed: id ? "Gagal memuat kontribusi. Lihat profil GitHub." : "Couldn’t load contributions. Visit GitHub.",
     limited: id ? "Batas permintaan GitHub tercapai." : "GitHub’s request limit was reached.",
     disconnected: id ? "Kalender GitHub belum terhubung." : "GitHub calendar isn’t connected.",
+    empty: id ? "Belum ada kontribusi pada periode ini." : "No contributions in this period.",
+    ready: `${recent} ${label} · ${days.at(0)?.date} – ${days.at(-1)?.date}`,
   };
-  const days = Array.isArray(calendar) ? calendar : [];
-  const total = days.reduce((sum, day) => sum + day.count, 0);
-  const label = id ? "kontribusi" : "contributions";
   return (
-    <div className={styles.github} data-calendar={typeof calendar === "string" ? calendar : total ? "ready" : "empty"}>
-      <p role="status">{typeof calendar === "string" ? messages[calendar] : total
-        ? `${total} ${label} · ${days[0].date} – ${days[days.length - 1].date}`
-        : id ? "Belum ada kontribusi pada periode ini." : "No contributions in this period."}</p>
-      {!!days.length && <div className={styles.days}>
-        {days.map(({ date, count }, index) => {
-          const description = `${date} · ${count} ${label}`;
-          return <i key={date} title={description} data-day={date} data-count={count}
-            style={{ opacity: count ? Math.min(.46 + Math.log2(count) * .15, 1) : .14,
-              "--delay": `${Math.floor(index / 7) * 8 + index % 7 * 15}ms` } as CSSProperties}>
-            <span className="sr-only">{description}</span>
-          </i>;
+    <div className={styles.github} data-calendar={state}>
+      <header>
+        <strong>TELEMETRY ::{days.length ? "LIVE" : state === "loading" ? "…" : "OFF"}</strong>
+        <span className={styles.led} aria-hidden />
+      </header>
+      <dl className={styles.readout}>
+        <div><dt>{id ? "LOKAL" : "LOCAL"}</dt><dd><BandungTime /></dd></div>
+        <div className={styles.coordinates} title="Bandung, Indonesia">
+          <dt>POS</dt><dd>S 06°54′44″ / E 107°36′24″</dd>
+        </div>
+        <div><dt>GITHUB</dt><dd>
+          <a href={SITE_META.github} target="_blank" rel="noopener noreferrer">@herkkyy ↗</a>
+        </dd></div>
+        <div>
+          <dt>{id ? "KONTRIB" : "CONTRIB"}</dt>
+          <dd data-contributions={year} title={id ? "Kontribusi selama 365 hari terakhir" : "Contributions over the last 365 days"}>
+            {typeof calendar === "string" ? "––" : total.toLocaleString(id ? "id-ID" : "en-US")}
+            {year !== undefined && (id ? "/TH" : "/YR")}
+          </dd>
+        </div>
+      </dl>
+      <p role="status" className={days.length ? "sr-only" : styles.notice}>{messages[state]}</p>
+      {!!days.length && <div className={styles.days} aria-hidden>
+        {days.map(({ date, count }) => {
+          const level = count === 0 ? 0 : count < 2 ? 1 : count < 4 ? 2 : count < 7 ? 3 : 4;
+          return <i key={date} title={`${date} · ${count} ${label}`}
+            data-day={date} data-count={count} data-level={level} />;
         })}
       </div>}
-      <a href={SITE_META.github} target="_blank" rel="noopener noreferrer">github.com/herkkyy ↗</a>
     </div>
   );
 }
 
-export function Activity({ lang, focused }: { lang: Lang; focused: boolean }) {
+export type ActivitySelection = { source: "roles" | "github"; selected: number };
+
+export function Activity({ lang, focused, selection, onSelect }: {
+  lang: Lang;
+  focused: boolean;
+  selection: ActivitySelection;
+  onSelect: (next: ActivitySelection) => void;
+}) {
   const id = lang === "id";
-  const [github, setGithub] = useState(false);
-  const [selected, setSelected] = useState(2);
+  const { source, selected } = selection;
+  const github = source === "github";
+  const [switched, setSwitched] = useState(false);
   const title = id ? "Organisasi" : "Organizations";
   const period = id ? "Jul 2025 – Des 2026" : "Jul 2025 – Dec 2026";
   return (
-    <div className={styles.activity} data-expanded={focused}>
-      <header>
-        {focused ? <div className={styles.sources}>
-          <button type="button" aria-pressed={!github} onClick={() => setGithub(false)}>{title}</button>
-          <button type="button" aria-pressed={github} data-activity-toggle onClick={() => setGithub(true)}>GitHub</button>
-        </div> : <strong>{title}</strong>}
-        {!github && <span>{period}</span>}
-      </header>
+    <div className={styles.activity} data-expanded={focused} data-source={source} data-switched={switched || undefined}>
+      {focused && <button type="button" data-activity-toggle className={styles.swap}
+        aria-label={github ? title : "GitHub"} onClick={() => {
+          setSwitched(true);
+          onSelect({ source: github ? "roles" : "github", selected });
+        }}>
+        {github ? <><span className={styles.long}>{title}</span><span className={styles.short}>Org.</span></> : "GitHub"} <span aria-hidden>⇄</span>
+      </button>}
       {github ? <Contributions lang={lang} /> : <>
+        <header><strong>{title}</strong><span>{period}</span></header>
         <div className={styles.chart}>
           {rows.map(({ name, periods }, index) => (
-            <button key={name} type="button" aria-pressed={focused && index === selected}
-              onClick={() => setSelected(index)}>
+            <button key={name} type="button" aria-pressed={index === selected}
+              onClick={() => onSelect({ source, selected: index })}>
               <span>{name}</span>
               {months.map(({ value, label }, col) => {
                 const active = periods.some(([start, end]) => value >= start && value <= end);
@@ -128,8 +188,7 @@ export function Activity({ lang, focused }: { lang: Lang; focused: boolean }) {
             </button>
           ))}
         </div>
-        {focused ? <Roles row={rows[selected]} lang={lang} />
-          : <footer>{id ? "Masa aktif per bulan" : "Active months"}</footer>}
+        <Roles row={rows[selected]} lang={lang} />
       </>}
     </div>
   );

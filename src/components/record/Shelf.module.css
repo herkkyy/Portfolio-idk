@@ -225,6 +225,7 @@ section.shelf {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .shelf .book,
   .shelf .book > * {
     transition: none;
   }

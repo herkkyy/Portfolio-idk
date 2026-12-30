@@ -184,6 +184,7 @@ export function DossierPostView({
     };
   }, [book.slug, book.href]);
 
+  const toolsHeading = lang === "id" ? "Perangkat kerja" : "Tools";
   const tocItems = useMemo(() => {
     const list: { id: string; num: string; label: string }[] = [
       { id: "sec-tldr", num: "00", label: labels.tldrLabel },
@@ -205,10 +206,10 @@ export function DossierPostView({
     list.push({
       id: "sec-links",
       num: "↗",
-      label: lang === "id" ? "Kredit & Bukti" : "Credits",
+      label: book.links.length ? (lang === "id" ? "Kredit & Bukti" : "Credits") : toolsHeading,
     });
     return list;
-  }, [book, labels.tldrLabel, labels.artifactsHeading, photos.length, lang]);
+  }, [book, labels.tldrLabel, labels.artifactsHeading, photos.length, lang, toolsHeading]);
 
   useEffect(() => {
     const paper = paperRef.current;
@@ -687,11 +688,11 @@ export function DossierPostView({
             ) : null}
 
             <section id="sec-links" className="dossier-credits">
-              <h2 className="dossier-sec-heading">{labels.linksHeading}</h2>
+              <h2 className="dossier-sec-heading">{book.links.length ? labels.linksHeading : toolsHeading}</h2>
               <p className="dossier-sheet__stack-line">
                 {[book.scopeBadge, ...book.skills].join(" · ")}
               </p>
-              <div className="dossier-credits__list">
+              {book.links.length > 0 && <div className="dossier-credits__list">
                 {book.links.map((lk) =>
                   lk.external ? (
                     <a
@@ -721,7 +722,7 @@ export function DossierPostView({
                     </Link>
                   )
                 )}
-              </div>
+              </div>}
 
               <div className="dossier-signoff">
                 <p className="dossier-signoff__word">{labels.signoffWord}</p>

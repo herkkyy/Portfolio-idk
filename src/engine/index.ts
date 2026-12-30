@@ -7,6 +7,7 @@ import { runLoader } from "./loader";
 import { playEnter, playLeave, resetVeilSurface } from "./transition";
 import { prefersReducedMotion } from "./env";
 import { waitForFrameRun } from "./frameReady";
+import { prepareScene } from "./prepareScene";
 
 export { onScroll, scrollState, scrollToTarget, stopScroll, startScroll } from "./scroll";
 export { resetVeilSurface, setTransition, skipNextVeilEnter } from "./transition";
@@ -103,6 +104,7 @@ export async function boot(setup?: () => void) {
 }
 
 export async function leave(nextHref?: string) {
+  if (nextHref) prepareScene(nextHref);
   stopScroll();
   releaseBootScroll();
   await playLeave(nextHref);

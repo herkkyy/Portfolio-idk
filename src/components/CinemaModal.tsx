@@ -75,6 +75,7 @@ function ReelScreeningStage({
     <Dialog.Content
       className={`cinema-dialog ${idle && playing ? "is-idle" : ""}`}
       onPointerMove={wakeChrome}
+      onPointerDown={wakeChrome}
       onFocus={wakeChrome}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
@@ -107,7 +108,7 @@ function ReelScreeningStage({
             </a>
           ) : null}
           <button type="button" className="cinema-btn" onClick={closeReel}>
-            {dict.nav.close} (ESC)
+            {dict.nav.close}<span className="cinema-shortcut">&nbsp;(ESC)</span>
           </button>
         </div>
       </div>
@@ -212,7 +213,7 @@ function ReelScreeningStage({
               onClick={() => openReel(reels, idx)}
             >
               <span>0{idx + 1}</span>
-              <span>{item.title}</span>
+              <span className="cinema-rail__title">{item.title}</span>
             </button>
           ))}
         </div>

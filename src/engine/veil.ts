@@ -56,20 +56,18 @@ export function syncVeilDom() {
   if (!el) return;
   const topPct = Math.max(0, Math.min(1, veilState.uTop)) * 100;
   const botPct = Math.max(0, Math.min(1, veilState.uBot)) * 100;
-  el.style.setProperty("--veil-top", `${topPct}%`);
-  el.style.setProperty("--veil-bot", `${botPct}%`);
+  const top = `${topPct}%`;
+  const bottom = `${botPct}%`;
+  if (el.style.getPropertyValue("--veil-top") !== top) el.style.setProperty("--veil-top", top);
+  if (el.style.getPropertyValue("--veil-bot") !== bottom) el.style.setProperty("--veil-bot", bottom);
 
   // Guarantee solid backing whenever the veil fully covers the viewport
   const fullyCovered = veilState.uTop <= -0.04 && veilState.uBot <= -0.04;
-  el.dataset.covered = fullyCovered && veilState.active ? "true" : "false";
+  const covered = fullyCovered && veilState.active ? "true" : "false";
+  if (el.dataset.covered !== covered) el.dataset.covered = covered;
 
-  if (veilState.active) {
-    el.hidden = false;
-    el.classList.add("is-active");
-  } else {
-    el.classList.remove("is-active");
-    el.hidden = true;
-  }
+  if (el.hidden === veilState.active) el.hidden = !veilState.active;
+  el.classList.toggle("is-active", veilState.active);
   wakeRenderer?.();
 }
 

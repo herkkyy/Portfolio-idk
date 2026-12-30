@@ -35,6 +35,7 @@
 
 .openingLine {
   position: absolute;
+  z-index: 2;
   bottom: 6.5%;
   left: 50%;
   translate: -50% 0;
@@ -45,6 +46,15 @@
   letter-spacing: -.035em;
   pointer-events: none;
   opacity: 0;
+}
+.openingLine::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -7svh auto -9svh 50%;
+  width: 100vw;
+  translate: -50% 0;
+  background: linear-gradient(transparent, #f69a3f 7svh);
 }
 .openingLine span span { display: inline-block; }
 
@@ -154,25 +164,26 @@
 :global(html.js.motion:not(.is-veil-done)) .cover .signature,
 :global(html.js.motion) .cover:not([data-ready])[data-first-visit] .signature { opacity: 1; }
 
-/* Same crop as the first camera position, drawn while the app hydrates. */
-:global(html.js.motion) .cover:not([data-ready], [data-ink]) .sketch {
-  opacity: 1;
-  transform: translateY(72%);
-}
-:global(html.js.motion) .cover:not([data-ready], [data-ink]) .sketch > g { visibility: hidden; }
-:global(html.js.motion) .cover:not([data-ready], [data-ink]) .sketch > path:first-child {
-  transform: scale(calc(1500 / 234), calc(700 / 162)) translate(-633px, -348px);
+.study {
+  display: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   stroke-dasharray: 100;
-  animation: firstStroke 5.8s linear both;
+  stroke-dashoffset: 100;
+  stroke-width: clamp(1.3px, .115vw, 2.5px);
+  pointer-events: none;
 }
-@media (aspect-ratio < 1) {
-  :global(html.js.motion) .cover:not([data-ready], [data-ink]) .sketch > path:first-child {
-    transform: scale(calc(1500 / 140), calc(700 / 126)) translate(-680px, -360px);
-  }
+.study path { vector-effect: non-scaling-stroke; }
+:global(html[data-boot-lock="home"]) .cover:not([data-ready]) .study { display: block; }
+:global(html[data-boot-lock="home"]) .cover:not([data-ink]) .study path:first-child {
+  animation: firstStroke 4s linear both;
 }
+.cover[data-building="true"][data-first-visit] .sketch { overflow: visible; }
 @keyframes firstStroke {
   from { stroke-dashoffset: 99.6; }
-  to { stroke-dashoffset: 60; }
+  to { stroke-dashoffset: 58; }
 }
 
 @media (max-aspect-ratio: 6/5) {
@@ -180,6 +191,8 @@
   .sketch { width: 130%; height: 63%; }
 }
 @media (max-aspect-ratio: 3/4), (max-width: 640px) {
+  .study { top: 5%; height: 80%; width: 68%; left: 16%; }
+  .signature span:first-child { font-size: clamp(2.12rem, 10vw, 2.6rem); }
   .cover { --name-height: 38%; --text-height: max(22%, 9rem); }
   .sketch { width: 165%; height: min(67%, 100svh - 15rem); }
   .caption { flex-direction: column-reverse; gap: 0; align-items: flex-start; padding-bottom: 1.2rem; }

@@ -1,7 +1,7 @@
 import type { Lang, SiteDictionary } from "./types";
 
 export const SITE_META = {
-  url: `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || "rizkyherly.vercel.app"}`,
+  url: process.env.NEXT_PUBLIC_SITE_URL || "https://herky.dev",
   name: "Rizky Ananda Herly",
   wordmark: "herky.",
   fullWordmark: "RIZKY HERLY",
@@ -10,7 +10,6 @@ export const SITE_META = {
   github: "https://github.com/herkkyy",
   linkedin: "https://www.linkedin.com/in/rizkyanandaherly/",
   instagram: "https://www.instagram.com/rizkyanly/",
-  cvUrl: "/cv-rizky-ananda-herly.pdf",
   portrait: "/media/about/rizky-herly.jpg",
 } as const;
 
@@ -825,8 +824,6 @@ const EN: SiteDictionary = {
       { value: "4", label: "SQL lab classes taught" },
     ],
     cta: "Full profile & record",
-    cvLabel: "Download CV (PDF)",
-    cvNote: "Summary CV · email for custom role brief",
   },
   aboutPage: {
     title: "The Front Office",
@@ -866,8 +863,7 @@ const EN: SiteDictionary = {
     backTop: "Back to top",
     colIndex: "Routes",
     colVerify: "Profiles",
-    colDirect: "Documents",
-    cvPlaceholderLabel: "Curriculum Vitae (PDF)",
+    colDirect: "Shortcuts",
   },
   cmdk: {
     placeholder: "Jump to a route, case study, reel, or action...",
@@ -880,7 +876,6 @@ const EN: SiteDictionary = {
     switchThemeLight: "Switch theme to Light Paper",
     switchThemeDark: "Switch theme to Dark Charcoal",
     copyEmail: "Copy email (rizkyherly14@gmail.com)",
-    openCv: "Open Curriculum Vitae (PDF)",
   },
   notFound: {
     code: "404 · Record not found",
@@ -1701,8 +1696,6 @@ const ID: SiteDictionary = {
       { value: "4", label: "Kelas praktikum SQL" },
     ],
     cta: "Profil & rekam jejak lengkap",
-    cvLabel: "Unduh CV (PDF)",
-    cvNote: "Ringkasan CV · hubungi email untuk kebutuhan rekrutmen",
   },
   aboutPage: {
     title: "The Front Office",
@@ -1742,8 +1735,7 @@ const ID: SiteDictionary = {
     backTop: "Kembali ke atas",
     colIndex: "Rute",
     colVerify: "Profil",
-    colDirect: "Dokumen",
-    cvPlaceholderLabel: "Curriculum Vitae (PDF)",
+    colDirect: "Pintasan",
   },
   cmdk: {
     placeholder: "Cari rute, studi kasus, reel MotionLab, atau aksi...",
@@ -1756,7 +1748,6 @@ const ID: SiteDictionary = {
     switchThemeLight: "Ganti tema ke Kertas Terang",
     switchThemeDark: "Ganti tema ke Grafit Gelap",
     copyEmail: "Salin email (rizkyherly14@gmail.com)",
-    openCv: "Buka Curriculum Vitae (PDF)",
   },
   notFound: {
     code: "404 · Catatan tidak ditemukan",

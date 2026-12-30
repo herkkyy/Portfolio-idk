@@ -8,6 +8,36 @@ import type { createEmblemRenderer } from "./emblemRenderer";
 type Studio = ReturnType<typeof createEmblemRenderer>;
 const turnSeconds = 8;
 
+// A quick round trip through a reader can reuse the atlas without retaining
+// the rack, tile canvases, observers or draw loop of the previous page.
+type Atlas = { canvas: HTMLCanvasElement; studio: Studio; key: string; loaded: Set<number> };
+let parked: Atlas | undefined;
+let expiry: number | undefined;
+
+function discardAtlas() {
+  clearTimeout(expiry);
+  parked?.studio.dispose();
+  parked = undefined;
+}
+
+function takeAtlas(key: string) {
+  if (!parked) return;
+  if (parked.key !== key || parked.studio.isLost()) {
+    discardAtlas();
+    return;
+  }
+  clearTimeout(expiry);
+  const atlas = parked;
+  parked = undefined;
+  return atlas;
+}
+
+function parkAtlas(atlas: Atlas) {
+  discardAtlas();
+  parked = atlas;
+  expiry = window.setTimeout(discardAtlas, 15000);
+}
+
 export function RecordEmblem({ rack, paused }: {
   rack: RefObject<HTMLDivElement | null>;
   paused: boolean;
@@ -20,9 +50,11 @@ export function RecordEmblem({ rack, paused }: {
     const reduce = matchMedia("(prefers-reduced-motion: reduce)");
     let painted = reduce.matches ? undefined : waitForFirstPaint();
     const request = new AbortController();
-    const atlas = document.createElement("canvas");
     const hosts = Array.from(shelf.querySelectorAll<HTMLElement>("[data-record-emblem]"));
     const ids = [...new Set(hosts.map((host) => host.dataset.recordEmblem!))];
+    const key = ids.join("/");
+    const cached = reduce.matches ? undefined : takeAtlas(key);
+    const atlas = cached?.canvas ?? document.createElement("canvas");
     const covers = hosts.map((host) => {
       const tile = document.createElement("canvas");
       tile.setAttribute("aria-hidden", "true");
@@ -30,9 +62,10 @@ export function RecordEmblem({ rack, paused }: {
       return { host, slot: ids.indexOf(host.dataset.recordEmblem!), tile, ctx, inView: false };
     });
     const visible = new Set<number>();
-    const requested = new Set<number>();
-    const loaded = new Set<number>();
-    let studio: Studio | undefined;
+    const loaded = cached?.loaded ?? new Set<number>();
+    const requested = new Set(loaded);
+    const pending = new Map<number, string>();
+    let studio = cached?.studio;
     let loading = false;
     let stopped = false;
     let fallback: Animation[] | undefined;
@@ -58,6 +91,18 @@ export function RecordEmblem({ rack, paused }: {
       elapsed += Math.min(deltaMs, 50) / 1000;
       if (time - last < 0.015) return;
       last = time;
+      // SVG extrusion can otherwise block a frame when multiple downloads finish together.
+      const next = pending.entries().next().value;
+      if (next) {
+        const [slot, svg] = next;
+        pending.delete(slot);
+        try {
+          studio.add(slot, ids[slot], svg);
+          loaded.add(slot);
+        } catch {
+          // Keep the static print for an invalid path.
+        }
+      }
       visible.clear();
       for (const cover of covers) {
         if (cover.inView && loaded.has(cover.slot)) visible.add(cover.slot);
@@ -84,8 +129,7 @@ export function RecordEmblem({ rack, paused }: {
         if (!response.ok) return;
         const svg = await response.text();
         if (request.signal.aborted) return;
-        studio.add(slot, id, svg);
-        loaded.add(slot);
+        pending.set(slot, svg);
       } catch {
         // A failed SVG leaves that cover's static export in place.
       }
@@ -163,6 +207,10 @@ export function RecordEmblem({ rack, paused }: {
     for (const host of hosts) observer.observe(host);
     const sizing = new ResizeObserver(resize);
     sizing.observe(shelf);
+    if (studio) {
+      resize();
+      gsap.ticker.add(draw);
+    }
     atlas.addEventListener("webglcontextlost", onLoss);
     atlas.addEventListener("webglcontextrestored", onRestore);
     document.addEventListener("visibilitychange", refresh);
@@ -179,7 +227,9 @@ export function RecordEmblem({ rack, paused }: {
       document.removeEventListener("visibilitychange", refresh);
       reduce.removeEventListener("change", refresh);
       for (const { tile } of covers) tile.remove();
-      studio?.dispose();
+      if (studio && !lost && !document.hidden && !reduce.matches && loaded.size) {
+        parkAtlas({ canvas: atlas, studio, key, loaded });
+      } else studio?.dispose();
     };
   }, [rack]);
 

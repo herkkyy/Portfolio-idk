@@ -37,7 +37,6 @@ export function HeroBand({ dict }: { dict: SiteDictionary }) {
     const cover = ref.current!;
     const name = cover.querySelector<HTMLElement>("[data-kinetic-name]")!;
     const drawing = cover.querySelector<SVGSVGElement>("svg")!;
-    const strokes = [...drawing.querySelectorAll("path")];
     const letters = [...name.querySelectorAll<SVGSVGElement>("svg")];
     const words = [...name.querySelectorAll<HTMLElement>("[data-word]")];
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -105,7 +104,6 @@ export function HeroBand({ dict }: { dict: SiteDictionary }) {
       cover.dataset.building = "false";
       cover.dataset.ready = "true";
       gsap.set([drawing, name], { clearProps: "transform,opacity" });
-      gsap.set(strokes, { clearProps: "strokeDasharray,strokeDashoffset,visibility" });
       gsap.set(letters, { clearProps: "--unfold" });
       releaseBootScroll();
     };
@@ -124,7 +122,7 @@ export function HeroBand({ dict }: { dict: SiteDictionary }) {
     };
     const enter = () => {
       if (active || motion.matches || scrollY > 1 || location.hash) return settle();
-      intro = coverIntro(cover, drawing, name, strokes, settle);
+      intro = coverIntro(cover, drawing, name, settle);
     };
 
     if (document.documentElement.dataset.bootLock === "home" && !location.hash) {
@@ -161,6 +159,13 @@ export function HeroBand({ dict }: { dict: SiteDictionary }) {
         {phrase.split(" ").map((word, i) => <span key={i}><span>{word}</span>{" "}</span>)}
       </p>
       <BandungSketch className={styles.sketch} />
+      <svg aria-hidden="true" data-ink-study className={styles.study} viewBox="0 0 1500 860"
+        fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" preserveAspectRatio="none">
+        <path pathLength="100" d="M491 414 Q474 437 420 469 C444 455 468 450 518 442 Q604 432 653 434 L638 425 Q616 398 614 335 L605 343" />
+        <path pathLength="100" d="M1091 71 Q1092 95 1078 124 C1022 237 994 322 997 446 Q1005 605 1066 730 C1101 794 1145 822 1180 873" />
+        <path pathLength="100" d="M837 289 Q820 265 819 230 L826 253 C837 277 856 295 892 316" />
+        <path pathLength="100" d="M696 548 Q784 472 845 478 C937 491 968 569 976 652 L973 635" />
+      </svg>
       <div className={styles.caption}>
         <button type="button" onClick={() => scrollToTarget("#decide")}>
           [{id ? "Gulir untuk menjelajah" : "Scroll to explore"}]

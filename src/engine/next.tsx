@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { isAlbumStep, markAlbumEntry } from "./hobby";
 import { consumeSkipVeilEnter } from "./veilBypass";
+import { prepareScene } from "./prepareScene";
 import { usePathname, useRouter } from "next/navigation";
 import {
   boot,
@@ -32,6 +33,10 @@ export function Engine({ setup }: { setup?: () => void }) {
   }, []);
 
   useEffect(() => {
+    const prepare = (event: Event) => {
+      const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
+      if (link?.origin === location.origin && link.pathname !== location.pathname) prepareScene(link.href);
+    };
     const onClick = async (e: MouseEvent) => {
       if (
         e.defaultPrevented ||
@@ -88,9 +93,13 @@ export function Engine({ setup }: { setup?: () => void }) {
       cleanup();
     };
     document.addEventListener("click", onClick, true);
+    document.addEventListener("pointerover", prepare, { passive: true });
+    document.addEventListener("focusin", prepare);
     addEventListener("popstate", onPop);
     return () => {
       document.removeEventListener("click", onClick, true);
+      document.removeEventListener("pointerover", prepare);
+      document.removeEventListener("focusin", prepare);
       removeEventListener("popstate", onPop);
     };
   }, [router]);

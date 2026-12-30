@@ -107,7 +107,7 @@ export function getDossierUiLabels(lang: Lang): DossierUiLabels {
       portraitHintDesktop:
         "Gerakkan kursor untuk memiringkan & melukis warna asli · klik potret untuk gelombang warna penuh",
       portraitHintMobile:
-        "Ketuk potret untuk memicu gelombang warna asli · gulir ke bawah untuk profil, CV & perangkat kerja",
+        "Ketuk potret untuk memicu gelombang warna asli · gulir ke bawah untuk profil dan perangkat kerja",
       portraitWaveBtn: "Gelombang warna",
       portraitResetBtn: "Mode partikel kode",
       shelfEyebrow: "ARSIP FISIK 3D :: 07 VOLUME TERPISAH",
@@ -138,7 +138,7 @@ export function getDossierUiLabels(lang: Lang): DossierUiLabels {
     portraitHintDesktop:
       "Move cursor to tilt & brush real portrait color · click anywhere on face for radial color wave",
     portraitHintMobile:
-      "Tap portrait to trigger full-color wave · scroll down for verified profile, CV & stack",
+      "Tap portrait to trigger full-color wave · scroll down for my profile and tools",
     portraitWaveBtn: "Trigger color wave",
     portraitResetBtn: "Code glyph mode",
     shelfEyebrow: "3D ARCHIVAL SHELF :: 07 SEPARATE VOLUMES",
@@ -587,14 +587,7 @@ export function getExperienceDossierBooks(lang: Lang): ExperienceDossierBook[] {
         },
       ],
       projectMedia: [],
-      links: [
-        {
-          label: "Curriculum Vitae (PDF)",
-          meta: isId ? "Ringkasan masa magang Jul-Des 2025" : "Jul-Dec 2025 internship summary",
-          href: SITE_META.cvUrl,
-          external: true,
-        },
-      ],
+      links: [],
     },
   ];
 

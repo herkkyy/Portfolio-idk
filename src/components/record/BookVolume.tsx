@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { memo, useLayoutEffect, useRef } from "react";
 import type { ExperienceDossierBook } from "@/data/dossiers";
+import { prefersReducedMotion } from "@/engine/env";
 import styles from "./Shelf.module.css";
 
 type ShelfPose = {
@@ -15,6 +16,9 @@ export function arrangeRack(rack: HTMLElement, { position, spread, hover, entran
   const mobile = rack.clientWidth < 680;
   const camera = rack.clientHeight / (2 * Math.tan(Math.PI / 12));
   const spacing = height * .54;
+  // Keep the adjacent hit targets still when focus opens the center sleeve instantly.
+  const reduced = prefersReducedMotion();
+  const push = (mobile ? .18 : .30) + (reduced ? 0 : .17 * spread);
   const remaining = (delay: number, seconds: number) => {
     if (entrance === undefined || entrance >= seconds + delay) return 0;
     return 2 ** (-10 * Math.max(0, entrance - delay) / seconds);
@@ -26,9 +30,8 @@ export function arrangeRack(rack: HTMLElement, { position, spread, hover, entran
     const abs = Math.abs(distance);
     const focus = Math.max(0, 1 - abs / .9);
     const center = focus * focus * (3 - 2 * focus);
-    const lift = (hover?.[index] ?? 0) * (1 - center);
+    const lift = reduced ? 0 : (hover?.[index] ?? 0) * (1 - center);
     const side = Math.sign(distance) * (1 - center);
-    const push = (mobile ? .18 : .30) + .17 * spread;
     const x = spacing * (distance + 1.4 * remaining(0, 2.2)) + side * push * height;
     const y = (1.7 * remaining(abs * .05, 1.8) - lift * .05) * height;
     const z = height * (.36 * center + lift * .05);

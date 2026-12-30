@@ -1,14 +1,15 @@
 import Image from "next/image";
-import { useEffect, useId, useState, type Ref, type RefObject } from "react";
 import spotifyMark from "simple-icons/icons/spotify.svg";
+import { useEffect, useId, useState, type Ref, type RefObject } from "react";
+import type { RadioStatus } from "@/server/spotify";
 import { BrandIcon } from "@/components/BrandIcon";
-import { getDictionary, SITE_META } from "@/data/site";
+import { SITE_META } from "@/data/site";
 import type { Lang } from "@/data/types";
 import { VinylDeck } from "./VinylDeck";
 import type { Panel } from "./AboutLetter";
 import styles from "./DeskObjects.module.css";
 
-function Contacts({ lang }: { lang: Lang }) {
+function Contacts() {
   const links = [
     { title: "GitHub", href: SITE_META.github, icon: <BrandIcon brand="github" size={21} /> },
     { title: "Instagram", href: SITE_META.instagram, icon: (
@@ -27,7 +28,6 @@ function Contacts({ lang }: { lang: Lang }) {
         <rect x="2" y="5" width="20" height="14" rx="2" /><path d="m3 6 9 7 9-7" />
       </svg>
     ) },
-    { title: getDictionary(lang).aboutHome.cvLabel, href: SITE_META.cvUrl, icon: <strong>CV</strong> },
   ];
   return <div className={styles.contacts}>
     {links.map(({ title, href, icon }) => (
@@ -91,7 +91,7 @@ export function Postcard({ lang, open }: { lang: Lang; open: (panel: Panel) => v
           </svg>
         </button>
       </div>
-      <Contacts lang={lang} />
+      <Contacts />
       <div className={styles.actions}>
         <button data-open-panel="letter" type="button" className={styles.letter}
           aria-haspopup="dialog" onClick={() => open("letter")}>
@@ -107,7 +107,7 @@ export function Postcard({ lang, open }: { lang: Lang; open: (panel: Panel) => v
 }
 
 const spotifyProfile = "https://open.spotify.com/user/31ijqr5vpsguucd246mtirwspacu";
-type Spotify = { status: "playing" | "recent"; track: { title: string; artist: string; url: string; art?: string; durationMs?: number; progressMs?: number } }
+type Spotify = RadioStatus
   | { status: "loading" | "unavailable"; track?: undefined };
 
 export function useSpotify(desk: RefObject<HTMLElement | null>, focused: boolean, hidden: boolean) {
@@ -154,30 +154,54 @@ export function useSpotify(desk: RefObject<HTMLElement | null>, focused: boolean
   return music;
 }
 
+function elapsed(minutes: number, id: boolean) {
+  if (minutes < 1) return id ? "Baru saja" : "Just now";
+  const unit = minutes < 60 ? 1 : minutes < 1440 ? 60 : 1440;
+  const suffix = unit === 1 ? "m" : unit === 60 ? (id ? "j" : "h") : (id ? "h" : "d");
+  return Math.floor(minutes / unit) + suffix + (id ? " lalu" : " ago");
+}
+
+function duration(ms: number) {
+  const seconds = Math.floor(ms / 1000);
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
+
 export function Vinyl({ lang, spotify, attach }: { lang: Lang; spotify: Spotify; attach: Ref<HTMLDivElement> }) {
   const id = lang === "id";
-  const label = {
-    playing: id ? "Sedang diputar" : "Now playing",
-    recent: id ? "Terakhir diputar" : "Last played",
-    unavailable: id ? "Status tak tersedia" : "Status unavailable",
-    loading: id ? "Memuat status…" : "Checking status…",
-  }[spotify.status];
+  const label = { playing: "On-air", recent: "Off-air", unavailable: "Offline", loading: "Tuning" }[spotify.status];
   const { track } = spotify;
+  const ago = spotify.status === "recent" && spotify.minutesAgo !== undefined
+    ? elapsed(spotify.minutesAgo, id) : null;
+  const loading = spotify.status === "loading";
+  const profile = id ? "Profil musik" : "Music profile";
+  const placeholder = loading ? "…" : "—";
   return (
     <div className={styles.vinyl} data-spotify={spotify.status}>
       <VinylDeck playing={spotify.status === "playing"} attach={attach} />
       <div data-deck-screen className={styles.screen}>
         <a className={styles.info} target="_blank" rel="noopener noreferrer" data-no-transition
           href={track?.url ?? spotifyProfile} data-spotify-link>
-          <Image src={spotifyMark} width={32} height={32} alt="" unoptimized />
-          <span aria-live="polite">
-            <span><span className={styles.service}>Spotify · </span>{label}</span>
-            <strong>{track ? track.title : (id ? "Profil Spotify" : "Spotify profile")}</strong>
-            {track && <span>{track.artist}</span>}
+          <span className={styles.track}>
+            <span className={styles.signal}>
+              <span>{track && <Image className={styles.source} src={spotifyMark} alt="Spotify"
+                width={20} height={20} unoptimized />}Radio::{label}</span>
+              {ago && <span>{ago}</span>}
+            </span>
+            <span className={styles.song} aria-live="polite">
+              <strong title={track?.title}>{track?.title ?? profile}</strong>
+              <span title={track?.artist}>{track?.artist ?? (loading
+                ? (id ? "Memuat…" : "Checking…")
+                : (id ? "Riwayat tidak tersedia" : "History unavailable"))}</span>
+            </span>
           </span>
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-            <path d="M4 16 16 4M5 4h11v11" />
-          </svg>
+          <span className={styles.details}>
+            <span>Album::
+              <span title={track?.album}>{track?.album ?? placeholder}</span>
+            </span>
+            <span>{id ? "Durasi" : "Length"}::
+              <span>{track?.durationMs ? duration(track.durationMs) : placeholder}</span>
+            </span>
+          </span>
         </a>
       </div>
     </div>

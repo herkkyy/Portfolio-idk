@@ -364,7 +364,7 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
           ref={stageRef}
           className="wheel-stage"
           data-lenis-prevent
-          data-no-pulse
+          data-pulse-on-tap
           onDragStart={(event) => event.preventDefault()}
         >
           <div className="wheel-arc wheel-arc--left">

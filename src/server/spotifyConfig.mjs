@@ -12,6 +12,7 @@ export function credentials() {
   if (SPOTIFY_CLIENT_ID || SPOTIFY_REFRESH_TOKEN) {
     return { client: SPOTIFY_CLIENT_ID, refresh: SPOTIFY_REFRESH_TOKEN };
   }
+  if (process.env.VERCEL) return {};
   try {
     const { client, refresh } = JSON.parse(readFileSync(file, "utf8"));
     if (typeof client === "string" && typeof refresh === "string") return { client, refresh };

@@ -142,10 +142,12 @@
 
 .focus > .close {
   position: fixed;
-  bottom: max(1.4rem, env(safe-area-inset-bottom));
+  bottom: max(2rem, env(safe-area-inset-bottom));
   left: calc(50% - 23px);
-  background: #faf9f1;
-  color: #141415;
+  border-radius: 6px;
+  background: var(--bg-pill);
+  color: var(--fg);
+  font: 300 1.45rem/1 var(--f-body);
   box-shadow: 0 .3rem 1rem #0003;
   animation: reveal .7s cubic-bezier(.16,1,.3,1) both;
 }
@@ -348,6 +350,15 @@
 
 @media (max-height: 570px) {
   .focus { padding-block: .75rem 5rem; }
+}
+
+@media (max-height: 660px) {
+  .focus:has(.piece[data-object="activity"]) {
+    padding-block: .75rem max(.75rem, env(safe-area-inset-bottom));
+    grid-template-rows: 1fr auto;
+    row-gap: .75rem;
+  }
+  .focus .piece[data-object="activity"] + .close { position: static; }
 }
 
 @media (prefers-reduced-motion: reduce) {

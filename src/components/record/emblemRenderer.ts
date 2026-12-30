@@ -89,6 +89,7 @@ export function createEmblemRenderer(context: WebGL2RenderingContext, slots: num
   const models = new Map<number, Group>();
 
   return {
+    isLost: () => context.isContextLost(),
     add(slot: number, id: string, svg: string) {
       const model = createModel(id, svg);
       model.position.x = slot * 2;

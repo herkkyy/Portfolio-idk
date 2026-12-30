@@ -22,7 +22,7 @@ export function MotionLabView({ lang }: { lang: Lang }) {
   }, [activeId]);
 
   return (
-    <section className="stage-major" data-ghost-scope="motionlab" data-no-pulse>
+    <section className="stage-major" data-ghost-scope="motionlab">
       <div className="major-inner">
         <div className="major-top">
           <Link href={prefixPath(lang, "/")} className="major-back">
@@ -49,6 +49,7 @@ export function MotionLabView({ lang }: { lang: Lang }) {
             return (
               <article
                 key={reel.id}
+                data-no-pulse
                 className={`major-row ${isLit ? "is-highlighted" : ""}`}
                 onPointerEnter={(e) => {
                   if (e.pointerType !== "touch") setActiveId(reel.id);
@@ -148,7 +149,7 @@ export function MotionLabView({ lang }: { lang: Lang }) {
           <h2 className="major-tools__head">{M.toolsHeading}</h2>
           <div className="major-tools__grid">
             {M.tools.map((tool) => (
-              <div key={tool.key} className="major-tool-card">
+              <div key={tool.key} className="major-tool-card" data-no-pulse>
                 <div className="major-tool-card__top">
                   <BrandIcon brand={tool.key} size={20} />
                   <strong>{tool.name}</strong>

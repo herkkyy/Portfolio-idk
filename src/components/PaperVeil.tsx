@@ -65,6 +65,14 @@ float pulpSpan(float xPx, float salt, float qShift) {
 void main() {
   vec2 px = vec2(vUv.x * uRes.x, (1.0 - vUv.y) * uRes.y);
   float H = max(uRes.y, 1.0);
+  float topBase = uTop * H;
+  float botBase = (1.0 - uBot) * H;
+
+  // Beyond the maximum tear and its shadow the alpha rounds to zero.
+  if (px.y < topBase - 128.0 || px.y > botBase + 96.0) {
+    gl_FragColor = vec4(0.0);
+    return;
+  }
 
   // 8Hz quantized stop-motion crawl on torn paper fibers during veil travel
   float qTime = floor(uTime * 8.0) / 8.0;
@@ -72,14 +80,19 @@ void main() {
   vec3 fiberTex = texture2D(tFiber, fiberUv).rgb;
   float microFuzz = (fiberTex.g - 0.5) * 5.5;
 
-  float topBase = uTop * H;
-  float botBase = (1.0 - uBot) * H;
-
-  float topOuter = topBase - 34.0 + tearOuter(px.x, 1.1, qTime) + microFuzz;
-  float topInner = topOuter + pulpSpan(px.x + 140.0, 5.4, qTime);
-
-  float botInner = botBase - pulpSpan(px.x + 210.0, 9.8, qTime);
-  float botOuter = botInner + pulpSpan(px.x, 14.2, qTime) + microFuzz;
+  // Only the bands next to each edge need the multi-octave pulp profile.
+  float topOuter = topBase;
+  float topInner = topBase;
+  if (px.y < topBase + 64.0) {
+    topOuter = topBase - 34.0 + tearOuter(px.x, 1.1, qTime) + microFuzz;
+    topInner = topOuter + pulpSpan(px.x + 140.0, 5.4, qTime);
+  }
+  float botInner = botBase;
+  float botOuter = botBase;
+  if (px.y > botBase - 58.0) {
+    botInner = botBase - pulpSpan(px.x + 210.0, 9.8, qTime);
+    botOuter = botInner + pulpSpan(px.x, 14.2, qTime) + microFuzz;
+  }
 
   if (px.y < topOuter || px.y > botOuter) {
     float dist = px.y < topOuter ? (topOuter - px.y) : (px.y - botOuter);
@@ -116,7 +129,8 @@ void main() {
 
   float grain = (hash12(floor(px * 0.5)) - 0.5) * 0.022;
   float fiberLift = (fiberTex.r - 0.5) * 0.020;
-  float vCrease = (exp(-pow((px.x - uRes.x * 0.50) * 0.85, 2.0)) - exp(-pow((px.x - uRes.x * 0.50 - 1.5) * 0.85, 2.0))) * 0.016;
+  vec2 crease = (px.x - uRes.x * 0.50 - vec2(0.0, 1.5)) * 0.85;
+  float vCrease = (exp(-crease.x * crease.x) - exp(-crease.y * crease.y)) * 0.016;
   vec3 baseStock = mix(vec3(0.098, 0.098, 0.106), vec3(0.737, 0.729, 0.718), uLight);
   vec3 stock = baseStock + grain + fiberLift + vCrease;
   gl_FragColor = vec4(stock, 1.0);

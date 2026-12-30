@@ -21,6 +21,11 @@ import type { DossierUiLabels, ExperienceDossierBook } from "@/data/dossiers";
 import type { Lang } from "@/data/types";
 import styles from "./Shelf.module.css";
 
+function droppedSheetPose() {
+  // The hover tilt raises the left edge through a closed cover on wide shelves.
+  return { x: 42, y: innerHeight * 0.68, z: -1, rotation: 1.5, rotationY: 0 };
+}
+
 export function OrgBooksStage({
   books,
   lang,
@@ -113,14 +118,14 @@ export function OrgBooksStage({
 
     if (animate) {
       gsap.set(cover, { rotateY: -54, z: 2 });
-      gsap.set(sheet, { x: 42, y: innerHeight * 0.68, z: -1, rotation: 1.5 });
+      gsap.set(sheet, droppedSheetPose());
       animation.current = gsap.timeline({
         onComplete: () => {
           gsap.set([cover, sheet], { clearProps: "transform" });
           restoreFocus();
         },
       })
-        .to(sheet, { x: 0, y: 0, rotation: 0, duration: RELAY_TIMINGS.bookRefileDuration, ease: "expo.out" })
+        .to(sheet, { x: 0, y: 0, z: -3, rotation: 0, duration: RELAY_TIMINGS.bookRefileDuration, ease: "expo.out" })
         .call(() => { st.spreadTarget = 0; }, [], .18)
         .to(cover, { rotateY: 0, duration: 0.42, ease: "power3.out" }, 0.31);
     }
@@ -214,7 +219,7 @@ export function OrgBooksStage({
     animation.current = gsap.timeline()
       .to(cover, { rotateY: -54, z: 2, duration: 0.34, ease: "power3.out" })
       .to(sheet, {
-        x: 42, y: innerHeight * 0.68, rotation: 1.5,
+        ...droppedSheetPose(),
         duration: RELAY_TIMINGS.bookDiveDuration, ease: "power2.in",
       }, RELAY_TIMINGS.bookDiveLeadMs / 1000)
       .call(navigate, [], RELAY_TIMINGS.bookDiveLeadMs / 1000 + RELAY_TIMINGS.bookDiveDuration * Math.cbrt(0.45));

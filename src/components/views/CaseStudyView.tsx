@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BrandIcon } from "@/components/BrandIcon";
 import { CaseMediaPlayer } from "@/components/CaseMediaPlayer";
+import { ArrowRollIcon } from "@/components/views/DossierPostView";
 import { WmsErdDiagram } from "@/components/WmsErdDiagram";
 import { getDictionary, prefixPath } from "@/data/site";
 import type { Lang } from "@/data/types";
@@ -23,7 +24,7 @@ export function CaseStudyView({ slug, lang }: { slug: string; lang: Lang }) {
   return (
     <article className="case-article">
       <div className="pitch-page__top">
-        <Link href={prefixPath(lang, "/work")} className="case-back">
+        <Link href={prefixPath(lang, "/work")} className="case-back u-link">
           <span aria-hidden="true">←</span>
           <span>
             {L.backToWork} ({project.index} / 04)
@@ -57,7 +58,7 @@ export function CaseStudyView({ slug, lang }: { slug: string; lang: Lang }) {
         </div>
       </div>
 
-      <div className="work-row__stack case-stack-row">
+      <div className="work-row__stack case-stack-row" data-stack-field>
         {project.stack.map((s) => (
           <span key={s.name} className="stack-pill">
             {s.key ? <BrandIcon brand={s.key} size={14} /> : null}
@@ -168,6 +169,7 @@ export function CaseStudyView({ slug, lang }: { slug: string; lang: Lang }) {
                 >
                   <span className="btn-fill__bg" aria-hidden="true" />
                   <span>{lk.label}</span>
+                  <ArrowRollIcon />
                 </a>
               ))}
             </div>
@@ -179,8 +181,9 @@ export function CaseStudyView({ slug, lang }: { slug: string; lang: Lang }) {
         <span className="work-row__period">
           {L.nextCase} · {nextIndex} / 04
         </span>
-        <Link href={nextHref} className="case-next__link">
-          {nextTitle}
+        <Link href={nextHref} className="case-next__link u-link">
+          <span>{nextTitle}</span>
+          <ArrowRollIcon />
         </Link>
       </div>
     </article>

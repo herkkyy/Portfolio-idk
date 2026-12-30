@@ -1,12 +1,12 @@
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { SplitText } from "gsap/SplitText";
-import { ease, prefersReducedMotion } from "./env";
+import { ease, isTouch, prefersReducedMotion } from "./env";
 
 gsap.registerPlugin(ScrollTrigger, SplitText);
 
-const durations = { lines: 1.05, words: 0.95, chars: 0.8 } as const;
-const staggers = { lines: 0.07, words: 0.03, chars: 0.016 } as const;
+const durations = { lines: .85, words: .85, chars: .8 } as const;
+const staggers = { lines: 0.06, words: 0.03, chars: 0.016 } as const;
 
 function splitTween(el: HTMLElement, isIntro: boolean) {
   const type = (el.dataset.split || "lines") as keyof typeof durations;
@@ -16,10 +16,11 @@ function splitTween(el: HTMLElement, isIntro: boolean) {
     done: false,
     requested: false,
   };
+  // Disable autoSplit on touch devices so mobile URL bar height changes never re-split mid-scroll
   SplitText.create(el, {
     type: type === "lines" ? "lines" : `lines,${type}`,
     mask: "lines",
-    autoSplit: true,
+    autoSplit: !isTouch(),
     linesClass: "split-line",
     onSplit(self) {
       gsap.set(el, { visibility: "visible" });
@@ -30,7 +31,7 @@ function splitTween(el: HTMLElement, isIntro: boolean) {
         yPercent: 108,
         duration: durations[type],
         stagger: staggers[type],
-        ease: ease.out,
+        ease: ease.soft,
         delay,
         paused: isIntro && !s.requested,
         onComplete: () => {
@@ -59,7 +60,7 @@ function blockTween(el: HTMLElement, paused: boolean) {
       ? { clipPath: "inset(100% 0% 0% 0%)", autoAlpha: 1 }
       : kind === "scale"
       ? { scale: 1.08, clipPath: "inset(8% 8% 8% 8%)", autoAlpha: 1 }
-      : { y: 36, autoAlpha: 0 };
+      : { y: 24, autoAlpha: 0 };
   const to: gsap.TweenVars =
     kind === "clip" || kind === "scale"
       ? { clipPath: "inset(0% 0% 0% 0%)", scale: 1 }
@@ -69,8 +70,8 @@ function blockTween(el: HTMLElement, paused: boolean) {
     ...to,
     y: 0,
     autoAlpha: 1,
-    duration: kind === "fade" ? 0.85 : 1.1,
-    ease: ease.out,
+    duration: 0.85,
+    ease: ease.soft,
     delay,
     paused,
     scrollTrigger: paused

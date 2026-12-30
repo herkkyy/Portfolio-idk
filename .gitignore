@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local agent graph & scratch outputs
+/graphify-out/
+/.superpowers/

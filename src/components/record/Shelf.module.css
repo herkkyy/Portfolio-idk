@@ -1,0 +1,242 @@
+section.shelf {
+  padding: 0;
+  height: 100dvh;
+  min-height: 0;
+}
+
+.shelf [data-books-stage] {
+  perspective: none;
+}
+
+.shelf .rack {
+  transform-style: flat;
+  isolation: isolate;
+}
+
+.shelf .book {
+  height: min(47dvh, 76vw);
+  width: auto;
+  aspect-ratio: .724;
+  /* An opacity hint here collapses the cover, pages and spine onto one plane. */
+  will-change: transform;
+  --corners: 3px 11% 11% 3px / 3px 8% 8% 3px;
+}
+
+.shelf :global(.book-3d--cobalt) {
+  --book-bg: #281960;
+  --book-spine: #191140;
+}
+
+.shelf [data-books-stage] .book:not([style]) {
+  opacity: 0;
+}
+
+.shelf [data-books-stage] .book:not([style])[aria-current] {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1.15);
+}
+
+.shelf .book > * {
+  pointer-events: none;
+}
+
+.shelf .book:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 6px;
+}
+
+.shelf .book .cover {
+  display: block;
+  container-type: inline-size;
+  padding: 0;
+  border: 0;
+  border-radius: var(--corners);
+  background:
+    linear-gradient(90deg, #fff2, #fff1 1%, #0002 3.5%, #fff1 5%, transparent 8%),
+    var(--paper-grain) 0 0 / 360px 92px,
+    var(--book-bg);
+  box-shadow: inset 0 0 0 1px #fff1, inset 0 -2px 2px #0002;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0H100V35C100 41 90 44 90 49S100 57 100 63V100H0Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  transition: none;
+  transform: translateZ(2px) rotateY(calc(-6.5deg * var(--hover, 0) - 14.2deg * var(--peek, 0)));
+}
+
+.cover::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 12%, #fff2 46%, transparent 77%);
+  opacity: calc(.14 + .65 * var(--hover, 0));
+}
+
+.edition,
+.imprint {
+  position: absolute;
+  inset-inline: 10%;
+  color: var(--book-muted);
+  text-transform: uppercase;
+  font: 600 3cqw / 1.1 var(--f-mono);
+}
+
+.edition {
+  top: 6.5%;
+  padding-bottom: 2.3%;
+  border-bottom: 1px solid var(--book-border);
+}
+
+.title {
+  position: absolute;
+  inset: 20% 11% auto 10%;
+  font: 700 9.5cqw / .99 var(--f-display);
+  letter-spacing: -.055em;
+  text-wrap: balance;
+}
+
+.imprint {
+  bottom: 6%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  white-space: nowrap;
+}
+
+.imprint > :first-child {
+  padding: .38em .78em;
+  border: 1px solid var(--book-border);
+  border-radius: 2em;
+}
+
+.shelf .book :global(.book-3d__shadow) {
+  opacity: calc(1 - .35 * var(--lift, 0));
+  transform: translate3d(0, calc(16px * var(--lift, 0)), -20px);
+}
+
+.shelf .book :global(.book-3d__back) {
+  border-radius: var(--corners);
+  box-shadow: 0 20px 34px rgb(0 0 0 / 30%);
+}
+
+.shelf .book :global(.book-3d__pages) {
+  top: 6%;
+  bottom: 6%;
+}
+
+.shelf .book :global(.book-3d__spine) {
+  transform: translateZ(-13px) rotateY(-90deg);
+  border: 0;
+  border-radius: 3px;
+  background: var(--paper-grain), linear-gradient(90deg, #0003, #0001 32%, #ffffff0d 70%, var(--book-bg)), var(--book-spine);
+  color: var(--book-muted);
+  writing-mode: vertical-rl;
+  flex-direction: row;
+  font-size: 8px;
+}
+
+.shelf .book :global(.book-3d__spine-num) {
+  transform: rotate(180deg);
+}
+
+.shelf .book :global(.book-3d__subsheet) {
+  transition: none;
+  transform: translate3d(calc(14% * var(--peek, 0)), 0, -5px) rotateZ(calc(1.5deg * var(--peek, 0)));
+}
+
+.shelf .book [data-book-sheet] {
+  padding-left: 23%;
+  transition: box-shadow .35s ease;
+  transform: translate3d(calc(82% * var(--peek, 0)), 0, -3px) rotateY(calc(2deg * var(--peek, 0)));
+}
+
+:global(html[data-theme="dark"]) .shelf .book :global(.book-3d__subsheet) {
+  background: #2c2c2e;
+}
+
+:global(html[data-theme="dark"]) .shelf .book :global(.book-3d__pages) {
+  background: repeating-linear-gradient(90deg, #3e3e40 0 2px, #2c2c2e 2px 4px);
+}
+
+:global(html[data-theme="dark"]) .shelf .book [data-book-sheet] {
+  background-color: #39393b;
+  color: #e4e3e0;
+}
+
+:global(html[data-theme="dark"]) .shelf [data-book-sheet] span,
+:global(html[data-theme="dark"]) .shelf [data-book-sheet] strong {
+  color: inherit;
+  border-color: #ffffff26;
+}
+
+.emblem {
+  position: absolute;
+  left: 50%;
+  top: 65%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  width: 41%;
+  aspect-ratio: 1;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 2px rgb(0 0 0 / 32%));
+}
+
+.emblem:is([data-record-emblem="daspro-sql"], [data-record-emblem="sre"], [data-record-emblem="produktifkuy"]) {
+  width: 48%;
+}
+
+.emblem > * {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.emblem:has(canvas) > img {
+  visibility: hidden;
+}
+
+.shelf.frozen {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  opacity: .5;
+  filter: blur(5px) brightness(.7) saturate(.9);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.frozen .book[data-open] .cover {
+  transform: translateZ(2px) rotateY(-54deg);
+}
+
+.shelf.frozen [data-open] [data-book-sheet] {
+  transform: translate3d(42px, 68dvh, -1px) rotateZ(1.5deg);
+}
+
+@media (max-width: 640px) {
+  .shelf .book {
+    height: min(76vw, 48dvh);
+  }
+}
+
+@media (max-height: 460px) {
+  .shelf .book {
+    height: min(46dvh, 60vw);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelf .book,
+  .shelf .book > * {
+    transition: none;
+  }
+}
+
+.error {
+  position: absolute;
+  top: var(--header-h);
+  inset-inline: 0;
+  text-align: center;
+  line-height: 44px;
+  color: var(--accent-link);
+  text-decoration: underline;
+}

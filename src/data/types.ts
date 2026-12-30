@@ -300,8 +300,6 @@ export interface SiteDictionary {
     body: string;
     facts: { value: string; label: string }[];
     cta: string;
-    cvLabel: string;
-    cvNote: string;
   };
   aboutPage: {
     title: string;
@@ -337,8 +335,6 @@ export interface SiteDictionary {
     colIndex: string;
     colVerify: string;
     colDirect: string;
-    cvPlaceholderLabel: string;
-    colophon: string;
   };
   cmdk: {
     placeholder: string;
@@ -351,7 +347,6 @@ export interface SiteDictionary {
     switchThemeLight: string;
     switchThemeDark: string;
     copyEmail: string;
-    openCv: string;
   };
   notFound: {
     code: string;

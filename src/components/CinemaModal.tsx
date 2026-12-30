@@ -13,6 +13,7 @@ function ReelScreeningStage({
   reels,
   index,
   dict,
+  trigger,
   openReel,
   closeReel,
 }: {
@@ -20,6 +21,7 @@ function ReelScreeningStage({
   reels: MotionReel[];
   index: number;
   dict: SiteDictionary;
+  trigger?: HTMLElement;
   openReel: (reels: MotionReel[], index: number) => void;
   closeReel: () => void;
 }) {
@@ -46,6 +48,7 @@ function ReelScreeningStage({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || document.querySelector(".cmdk-dialog")) return;
       wakeChrome();
       if (e.key === " ") {
         e.preventDefault();
@@ -72,7 +75,15 @@ function ReelScreeningStage({
     <Dialog.Content
       className={`cinema-dialog ${idle && playing ? "is-idle" : ""}`}
       onPointerMove={wakeChrome}
+      onPointerDown={wakeChrome}
       onFocus={wakeChrome}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        // Changing reels remounts the stage while the screening room stays open.
+        if (trigger?.isConnected && !document.querySelector(".cinema-dialog, .cmdk-dialog")) {
+          trigger.focus({ preventScroll: true });
+        }
+      }}
       aria-describedby={undefined}
     >
       <Dialog.Title className="sr-only">{reel.title}</Dialog.Title>
@@ -97,7 +108,7 @@ function ReelScreeningStage({
             </a>
           ) : null}
           <button type="button" className="cinema-btn" onClick={closeReel}>
-            {dict.nav.close} (ESC)
+            {dict.nav.close}<span className="cinema-shortcut">&nbsp;(ESC)</span>
           </button>
         </div>
       </div>
@@ -202,7 +213,7 @@ function ReelScreeningStage({
               onClick={() => openReel(reels, idx)}
             >
               <span>0{idx + 1}</span>
-              <span>{item.title}</span>
+              <span className="cinema-rail__title">{item.title}</span>
             </button>
           ))}
         </div>
@@ -231,6 +242,7 @@ export function CinemaModal() {
               reel={reel}
               reels={activeReel.reels}
               index={activeReel.index}
+              trigger={activeReel.trigger}
               dict={dict}
               openReel={openReel}
               closeReel={closeReel}

@@ -1,0 +1,60 @@
+@media (max-width: 899.99px) {
+  .path :global(.derweg-step) {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.path :global(.derweg-rider__halo) {
+  animation-play-state: paused;
+}
+
+.outro:global(.outro-band) {
+  display: grid;
+  align-items: center;
+  padding-block: clamp(2rem, 8svh, 7rem);
+}
+
+.outro :global(.outro-marquee-bar),
+.outro :global(.outro-cta-stage) {
+  grid-area: 1 / 1;
+  min-width: 0;
+  margin: 0;
+  border: none;
+}
+
+.outro :global(.outro-marquee) {
+  overflow: visible;
+}
+
+.outro :global(.outro-marquee__loop) {
+  gap: 0.32em;
+  padding-right: 0.32em;
+  font-size: clamp(3.3rem, 11.8vw, 16rem);
+  letter-spacing: -0.055em;
+  line-height: 1.05;
+}
+
+.outro :global(.outro-cta-stage) {
+  min-height: clamp(19rem, 45svh, 34rem);
+  pointer-events: none;
+}
+
+.outro :global(.outro-disc) {
+  width: clamp(8.5rem, 15vw, 14rem);
+  pointer-events: auto;
+}
+
+.outro :global(.outro-disc__bot) {
+  font-size: clamp(1.18rem, 1.65vw, 1.75rem);
+}
+
+.outro :global(.outro-marquee-bar:focus-visible) {
+  outline-offset: -3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .outro :global(.outro-marquee-bar) {
+    display: none;
+  }
+}

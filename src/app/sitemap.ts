@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { DOSSIER_SLUGS } from "@/data/dossiers";
 import { getDictionary, SITE_META } from "@/data/site";
 
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -10,7 +11,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...slugs.map((s) => `/work/${s}`),
     "/motionlab",
     "/record",
+    ...DOSSIER_SLUGS.map((s) => `/record/${s}`),
     "/about",
+    "/about/hobby",
   ];
   const paths = [
     ...enPaths,

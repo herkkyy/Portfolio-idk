@@ -1,0 +1,141 @@
+.stage {
+  display: grid;
+  gap: 3.5rem;
+  justify-items: center;
+  padding: 5rem var(--gutter);
+}
+
+.stage h2 {
+  font: 800 clamp(3rem, 12vw, 14rem)/0.94 var(--f-display);
+  font-variation-settings: "opsz" 96;
+  letter-spacing: -0.045em;
+  word-spacing: 0.1em;
+  text-align: center;
+}
+
+.lens,
+.camera {
+  display: contents;
+}
+
+.stage figure {
+  width: min(100%, calc(70svh * var(--ratio)), 52rem);
+}
+
+.stage picture {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: var(--ratio);
+  background: var(--bg-elev);
+}
+
+.stage picture img {
+  width: 100%;
+  height: 100%;
+}
+
+.stage picture span,
+.stage canvas,
+.stage picture[data-error] img {
+  display: none;
+}
+
+.stage picture[data-error] span {
+  display: block;
+}
+
+.stage figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.58rem 0;
+  font: 500 clamp(0.8rem, 0.9vw, 1rem)/1.4 var(--f-mono);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .track[data-depth] {
+    height: 490svh;
+  }
+
+  .track[data-depth] .stage {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    padding: 0;
+    display: block;
+    overflow: clip;
+  }
+
+  .track[data-depth] h2 {
+    position: absolute;
+    top: 24%;
+    left: 50%;
+    white-space: nowrap;
+    font-size: min(13vw, 18svh, 14rem);
+    overflow: clip;
+    perspective: 800px;
+    padding-block: 0.08em;
+  }
+
+  .track[data-depth] h2 span {
+    display: inline-block;
+  }
+
+  .track[data-depth] .lens,
+  .track[data-depth] .camera {
+    display: block;
+    position: absolute;
+    inset: 0;
+  }
+
+  .track[data-depth] .camera {
+    transform-style: preserve-3d;
+  }
+
+  .track[data-depth] figure {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: min(45vw, calc(54svh * var(--ratio)));
+  }
+
+  .track[data-depth] picture {
+    box-shadow: 0 11px 24px -14px rgb(0 0 0 / 45%);
+  }
+
+  .track[data-depth] picture:not([data-error]) + canvas {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    opacity: min(1, calc(2 * var(--print, 0)));
+    mask-image: linear-gradient(103deg, transparent 40%, black 60%);
+    mask-size: 350% 100%;
+    mask-position: calc(var(--print, 0) * 100%) 50%;
+    mask-repeat: no-repeat;
+  }
+
+  .track[data-depth] figcaption {
+    position: absolute;
+    top: 100%;
+    width: 100%;
+    min-width: min(14rem, 46vw);
+    left: 50%;
+    transform: translate(-50%, calc(8px * (1 - var(--caption, 0))));
+    opacity: var(--caption, 0);
+    clip-path: inset(0 calc((1 - var(--caption, 0)) * 100%) 0 0);
+  }
+}
+
+@media (max-width: 760px) and (orientation: portrait) and (prefers-reduced-motion: no-preference) {
+  .track[data-depth] {
+    height: 420svh;
+  }
+
+  .track[data-depth] figure {
+    width: min(76vw, calc(43svh * var(--ratio)));
+  }
+}

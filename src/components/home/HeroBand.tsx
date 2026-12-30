@@ -1,527 +1,193 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { useLayoutEffect, useRef } from "react";
 import { gsap } from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { FluidWordmark } from "@/components/FluidWordmark";
-import { useUi } from "@/context/UiContext";
-import { prefersReducedMotion } from "@/engine/env";
-import { usePage } from "@/engine/next";
-import { prefixPath, SITE_META } from "@/data/site";
+import { scrollToTarget } from "@/engine";
+import { releaseBootScroll } from "@/engine/scroll";
+import { onVeilReveal } from "@/engine/veil";
 import type { SiteDictionary } from "@/data/types";
+import { BandungSketch } from "./BandungSketch";
+import { coverIntro } from "./coverIntro";
+import styles from "./Cover.module.css";
 
-gsap.registerPlugin(ScrollTrigger);
+// Each outline occupies the full 100-unit square, including its counters.
+const lettering = {
+  R: "M1 0H61Q99 0 99 24V33Q99 48 72 50Q99 51 99 65V99Q99 100 98 100H54Q53 100 53 99V60Q53 55 49 55H46V99Q46 100 45 100H1Q0 100 0 99V1Q0 0 1 0Z M46 15V42H49Q54 42 54 37V20Q54 15 49 15Z",
+  I: "M2 0H98Q100 0 100 1V99Q100 100 98 100H2Q0 100 0 99V1Q0 0 2 0Z",
+  Z: "M1 0H99Q100 0 100 1V27L47 74H99Q100 74 100 75V99Q100 100 99 100H1Q0 100 0 99V73L53 26H1Q0 26 0 25V1Q0 0 1 0Z",
+  K: "M1 0H44V43L57 0H99L76 48L100 100H55L44 55V100H1Q0 100 0 99V1Q0 0 1 0Z",
+  Y: "M0 0H43L50 43L57 0H100L73 65V99Q73 100 72 100H28Q27 100 27 99V65Z",
+  H: "M1 0H47V39H53V0H99Q100 0 100 1V99Q100 100 99 100H53V60H47V100H1Q0 100 0 99V1Q0 0 1 0Z",
+  E: "M1 0H100V24H45V38H98V60H45V76H100V100H1Q0 100 0 99V1Q0 0 1 0Z",
+  L: "M1 0H59V70H100V100H1Q0 100 0 99V1Q0 0 1 0Z",
+};
+const columns = [
+  ["R", "H", 23, .68],
+  ["I", "E", 12, .60],
+  ["Z", "R", 25, .515],
+  ["K", "L", 19, .42],
+  ["Y", "Y", 21, .31],
+] as const;
 
 export function HeroBand({ dict }: { dict: SiteDictionary }) {
-  const { setCmdkOpen } = useUi();
-  const sectionRef = useRef<HTMLElement>(null);
-  const frameRef = useRef<HTMLDivElement>(null);
-  const boxRef = useRef<HTMLDivElement>(null);
-  const sizeBadgeRef = useRef<HTMLSpanElement>(null);
-  const cursorARef = useRef<HTMLDivElement>(null);
-  const cursorBRef = useRef<HTMLDivElement>(null);
-  const sayARef = useRef<HTMLSpanElement>(null);
-  const sayBRef = useRef<HTMLSpanElement>(null);
-  const underlineRef = useRef<SVGPathElement>(null);
-  const swatchRef = useRef<HTMLSpanElement>(null);
+  const ref = useRef<HTMLElement>(null);
+  const id = dict.lang === "id";
 
-  const [interactiveReady, setInteractiveReady] = useState(() =>
-    typeof window !== "undefined" ? prefersReducedMotion() : false
-  );
-  const [activeSwatch, setActiveSwatch] = useState<
-    "ink" | "cobalt" | "vermilion"
-  >("vermilion");
+  useLayoutEffect(() => {
+    const cover = ref.current!;
+    const name = cover.querySelector<HTMLElement>("[data-kinetic-name]")!;
+    const drawing = cover.querySelector<SVGSVGElement>("svg")!;
+    const letters = [...name.querySelectorAll<SVGSVGElement>("svg")];
+    const words = [...name.querySelectorAll<HTMLElement>("[data-word]")];
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const base = columns.map(c => Number(c[3]));
+    const position = base.slice();
+    let targets = base;
+    let raf = 0;
+    let last = 0;
+    let previousX = -1, previousY = -1, nextWord = 0;
+    let intro: gsap.core.Timeline | undefined;
+    let active = false;
 
-  const updateSizeReadout = useCallback((scaleVal: number) => {
-    const badge = sizeBadgeRef.current;
-    const box = boxRef.current;
-    if (!badge) return;
-    const basePx = box ? Math.round((box.offsetHeight || 152) * 0.82) : 140;
-    const livePx = Math.max(48, Math.round(basePx * scaleVal));
-    badge.textContent = `Mona Sans · ${livePx} px`;
-  }, []);
+    const paint = (time: number) => {
+      const step = 1 - Math.exp(-Math.max(0, Math.min(48, time - last)) / 142);
+      last = time;
+      let changing = false;
+      position.forEach((value, i) => {
+        const distance = targets[i] - value;
+        const moving = Math.abs(distance) > .0005;
+        if (moving) changing = true;
+        const p = position[i] = moving ? value + distance * step : targets[i];
+        letters[2 * i].style.transform = `scaleY(${p})`;
+        letters[2 * i + 1].style.transform = `scaleY(${1 - p})`;
+      });
+      raf = changing ? requestAnimationFrame(paint) : 0;
+    };
+    const move = (next: number[]) => {
+      targets = next;
+      if (raf) return;
+      last = performance.now();
+      raf = requestAnimationFrame(paint);
+    };
+    const rest = () => {
+      if (motion.matches || !active) return;
+      previousX = -1;
+      move(base);
+    };
+    const follow = (event: PointerEvent) => {
+      if (motion.matches || !active || !event.isPrimary) return;
+      const rect = name.getBoundingClientRect();
+      const x = (event.clientX - rect.x) / rect.width;
+      const y = (event.clientY - rect.y) / rect.height;
+      let left = 0;
+      move(columns.map(([, , width]) => {
+        const center = (left + width / 2) / 100;
+        left += width;
+        const influence = Math.exp(-4 * (center - x) ** 2);
+        return .5 + .245 * Math.sin(3.8 * (center - x)) +
+          (.5 - y) * .32 * influence;
+      }));
+      if (event.pointerType === "touch") return;
+      if (previousX >= 0 && Math.hypot(event.clientX - previousX, event.clientY - previousY) < 62) return;
+      previousX = event.clientX;
+      previousY = event.clientY;
+      const word = words[nextWord++ % words.length];
+      const px = Math.min(rect.width - 40, Math.max(40, x * rect.width));
+      word.style.transform = `translate3d(${px}px,${y * rect.height}px,0)`;
+      word.getAnimations().forEach(a => a.cancel());
+      word.animate([{ opacity: 1 }, { opacity: 1, offset: .54 }, { opacity: 0 }], { duration: 1560 });
+    };
+    const settle = () => {
+      if (active) return;
+      active = true;
+      intro?.progress(1, true).kill();
+      cover.dataset.building = "false";
+      cover.dataset.ready = "true";
+      gsap.set([drawing, name], { clearProps: "transform,opacity" });
+      gsap.set(letters, { clearProps: "--unfold" });
+      releaseBootScroll();
+    };
+    const preference = () => {
+      if (!motion.matches) return;
+      settle();
+      cancelAnimationFrame(raf);
+      raf = 0;
+      targets = base;
+      position.splice(0, position.length, ...base);
+      paint(last);
+      words.forEach(word => word.getAnimations().forEach(a => a.cancel()));
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" || event.key === "Tab") settle();
+    };
+    const enter = () => {
+      if (active || motion.matches || scrollY > 1 || location.hash) return settle();
+      intro = coverIntro(cover, drawing, name, settle);
+    };
 
-  useEffect(() => {
-    const frame = frameRef.current;
-    const box = boxRef.current;
-    const curA = cursorARef.current;
-    const curB = cursorBRef.current;
-    const sayA = sayARef.current;
-    const sayB = sayBRef.current;
-    const uPath = underlineRef.current;
-    if (!frame || !box || !uPath) return;
-
-    const uLen = uPath.getTotalLength();
-
-    if (prefersReducedMotion()) {
-      gsap.set(box, { scale: 1 });
-      gsap.set(uPath, { strokeDasharray: uLen, strokeDashoffset: 0 });
-      updateSizeReadout(1);
-      return;
+    if (document.documentElement.dataset.bootLock === "home" && !location.hash) {
+      window.scrollTo(0, 0);
     }
-
-    const scaleProxy = { s: 0.56 };
-    gsap.set(box, { scale: scaleProxy.s, transformOrigin: "50% 50%" });
-    gsap.set(uPath, { strokeDasharray: uLen, strokeDashoffset: uLen });
-    updateSizeReadout(scaleProxy.s);
-
-    if (curA && curB) {
-      gsap.set(curA, {
-        xPercent: 0,
-        yPercent: 0,
-        left: "16%",
-        top: "74%",
-        autoAlpha: 0,
-      });
-      gsap.set(curB, {
-        xPercent: 0,
-        yPercent: 0,
-        left: "82%",
-        top: "24%",
-        autoAlpha: 0,
-      });
-    }
-
-    let played = false;
-    let buildTl: gsap.core.Timeline | null = null;
-
-    const runLiveBuild = () => {
-      if (played) return;
-      played = true;
-
-      buildTl = gsap.timeline({
-        onComplete: () => {
-          setInteractiveReady(true);
-        },
-      });
-
-      if (curA && sayA) {
-        sayA.textContent = dict.hero.ghostSayType;
-        buildTl
-          .to(curA, { autoAlpha: 1, duration: 0.22, ease: "power2.out" }, 0)
-          .to(
-            curA,
-            {
-              left: "76%",
-              top: "68%",
-              duration: 0.48,
-              ease: "power3.inOut",
-            },
-            0.06
-          );
-      }
-
-      buildTl.to(
-        scaleProxy,
-        {
-          s: 1,
-          duration: 1.05,
-          ease: "expo.out",
-          onUpdate: () => {
-            gsap.set(box, { scale: scaleProxy.s });
-            updateSizeReadout(scaleProxy.s);
-          },
-        },
-        0.38
-      );
-
-      if (curA) {
-        buildTl.to(
-          curA,
-          {
-            left: "86%",
-            top: "78%",
-            duration: 1.05,
-            ease: "expo.out",
-          },
-          0.38
-        );
-      }
-
-      if (curB && sayB) {
-        sayB.textContent = dict.hero.ghostSayColor;
-        buildTl
-          .to(curB, { autoAlpha: 1, duration: 0.22, ease: "power2.out" }, 0.62)
-          .to(
-            curB,
-            {
-              left: "79%",
-              top: "14%",
-              duration: 0.42,
-              ease: "power2.inOut",
-              onComplete: () => {
-                swatchRef.current?.classList.add("is-pulsed");
-              },
-            },
-            0.68
-          )
-          .to(
-            curB,
-            {
-              left: "48%",
-              top: "89%",
-              duration: 0.46,
-              ease: "power2.inOut",
-            },
-            1.12
-          );
-      }
-
-      buildTl.to(
-        uPath,
-        {
-          strokeDashoffset: 0,
-          duration: 0.72,
-          ease: "power2.inOut",
-        },
-        1.48
-      );
-
-      if (curA && sayA) {
-        buildTl
-          .add(() => {
-            sayA.textContent = dict.hero.ghostSayDrag;
-          }, 1.55)
-          .to(
-            curA,
-            {
-              left: "88%",
-              top: "22%",
-              autoAlpha: 0,
-              duration: 0.55,
-              ease: "power2.inOut",
-            },
-            2.35
-          );
-      }
-
-      if (curB && sayB) {
-        buildTl
-          .add(() => {
-            sayB.textContent = dict.hero.ghostSayDone;
-          }, 1.95)
-          .to(
-            curB,
-            {
-              left: "64%",
-              top: "92%",
-              autoAlpha: 0,
-              duration: 0.5,
-              ease: "power2.inOut",
-            },
-            2.45
-          );
-      }
-    };
-
-    const veilActive = document
-      .getElementById("veil")
-      ?.classList.contains("is-active");
-    if (document.documentElement.classList.contains("is-loaded") && !veilActive) {
-      const t = setTimeout(runLiveBuild, 80);
-      return () => {
-        clearTimeout(t);
-        buildTl?.kill();
-      };
-    }
-
-    window.addEventListener("rh:veil-reveal", runLiveBuild, { once: true });
-    const fallback = setTimeout(runLiveBuild, 3400);
-
+    cover.dataset.building = "true";
+    if (motion.matches || scrollY > 1 || location.hash) settle();
+    const unbind = onVeilReveal(enter);
+    motion.addEventListener("change", preference);
+    name.addEventListener("pointermove", follow);
+    name.addEventListener("pointerleave", rest);
+    name.addEventListener("pointercancel", rest);
+    window.addEventListener("keydown", onKey);
     return () => {
-      clearTimeout(fallback);
-      window.removeEventListener("rh:veil-reveal", runLiveBuild);
-      buildTl?.kill();
-    };
-  }, [
-    dict.hero.ghostSayColor,
-    dict.hero.ghostSayDone,
-    dict.hero.ghostSayDrag,
-    dict.hero.ghostSayType,
-    updateSizeReadout,
-  ]);
-
-  useEffect(() => {
-    const box = boxRef.current;
-    if (!box || !interactiveReady || prefersReducedMotion()) return;
-
-    let dragging = false;
-    let startDist = 1;
-    let center = { x: 0, y: 0 };
-    const proxy = { s: 1 };
-
-    const onDown = (e: PointerEvent) => {
-      const handle = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(
-        "[data-handle]"
-      );
-      if (!handle) return;
-      e.preventDefault();
-      gsap.killTweensOf(proxy);
-      const r = box.getBoundingClientRect();
-      center = { x: r.left + r.width * 0.5, y: r.top + r.height * 0.5 };
-      startDist = Math.max(
-        40,
-        Math.hypot(e.clientX - center.x, e.clientY - center.y)
-      );
-      dragging = true;
-      box.classList.add("is-dragging");
-    };
-
-    const onMove = (e: PointerEvent) => {
-      if (!dragging) return;
-      const dist = Math.hypot(e.clientX - center.x, e.clientY - center.y);
-      const nextScale = Math.max(0.54, Math.min(1.24, dist / startDist));
-      proxy.s = nextScale;
-      gsap.set(box, { scale: nextScale });
-      updateSizeReadout(nextScale);
-    };
-
-    const onUp = () => {
-      if (!dragging) return;
-      dragging = false;
-      box.classList.remove("is-dragging");
-      gsap.to(proxy, {
-        s: 1,
-        duration: 0.78,
-        ease: "elastic.out(1, 0.5)",
-        onUpdate: () => {
-          gsap.set(box, { scale: proxy.s });
-          updateSizeReadout(proxy.s);
-        },
-      });
-    };
-
-    box.addEventListener("pointerdown", onDown);
-    window.addEventListener("pointermove", onMove, { passive: true });
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
-
-    return () => {
-      box.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
-    };
-  }, [interactiveReady, updateSizeReadout]);
-
-  const setupScrollExit = useCallback(() => {
-    const sec = sectionRef.current;
-    const frame = frameRef.current;
-    if (!sec || !frame || prefersReducedMotion()) return;
-
-    const tween = gsap.to(frame, {
-      yPercent: -6,
-      ease: "none",
-      scrollTrigger: {
-        trigger: sec,
-        start: "top top",
-        end: "bottom top",
-        scrub: 0.35,
-      },
-    });
-    return () => {
-      tween.scrollTrigger?.kill();
-      tween.kill();
+      intro?.kill();
+      cancelAnimationFrame(raf);
+      unbind();
+      motion.removeEventListener("change", preference);
+      name.removeEventListener("pointermove", follow);
+      name.removeEventListener("pointerleave", rest);
+      name.removeEventListener("pointercancel", rest);
+      window.removeEventListener("keydown", onKey);
+      if (!cover.isConnected) releaseBootScroll();
     };
   }, []);
 
-  usePage(setupScrollExit);
-
-  const strokeHex =
-    activeSwatch === "cobalt"
-      ? "#2541ff"
-      : activeSwatch === "ink"
-      ? "currentColor"
-      : "#ff5b2e";
-
+  const phrase = id ? "Aku merancang basis data dan membangun sistem di Bandung." : "I design databases and build backends in Bandung.";
   return (
-    <section
-      id="top"
-      ref={sectionRef}
-      className="hero-section"
-      data-swatch={activeSwatch}
-    >
-      <div ref={frameRef} className="build-frame">
-        <div className="build-frame__bar">
-          <div className="build-frame__meta">
-            <span className="build-frame__dot" aria-hidden="true" />
-            <span>{dict.hero.fullName}</span>
-            <span className="build-frame__sep" aria-hidden="true">
-              ·
-            </span>
-            <span className="build-frame__uni">{dict.hero.universityLine}</span>
-          </div>
-
-          <div className="build-frame__tools">
-            <div
-              className="build-palette"
-              role="group"
-              aria-label="Accent swatch"
-            >
-              <button
-                type="button"
-                className={`build-swatch build-swatch--ink ${
-                  activeSwatch === "ink" ? "is-selected" : ""
-                }`}
-                aria-label="Ink accent"
-                aria-pressed={activeSwatch === "ink"}
-                onClick={() => setActiveSwatch("ink")}
-              />
-              <button
-                type="button"
-                className={`build-swatch build-swatch--cobalt ${
-                  activeSwatch === "cobalt" ? "is-selected" : ""
-                }`}
-                aria-label="Cobalt accent"
-                aria-pressed={activeSwatch === "cobalt"}
-                onClick={() => setActiveSwatch("cobalt")}
-              />
-              <button
-                type="button"
-                className={`build-swatch build-swatch--vermilion ${
-                  activeSwatch === "vermilion" ? "is-selected" : ""
-                }`}
-                aria-label="Vermilion accent"
-                aria-pressed={activeSwatch === "vermilion"}
-                onClick={() => setActiveSwatch("vermilion")}
-              >
-                <span
-                  ref={swatchRef}
-                  className="build-swatch__ring"
-                  aria-hidden="true"
-                />
-              </button>
-            </div>
-
-            <span
-              ref={sizeBadgeRef}
-              className="build-size-badge"
-              aria-live="off"
-            >
-              Mona Sans · 140 px
-            </span>
-          </div>
-        </div>
-
-        <div className="build-stage">
-          <div
-            ref={boxRef}
-            className={`build-box ${interactiveReady ? "is-interactive" : ""}`}
-          >
-            <span
-              className="build-handle build-handle--nw"
-              data-handle="nw"
-              aria-hidden="true"
-            />
-            <span
-              className="build-handle build-handle--ne"
-              data-handle="ne"
-              aria-hidden="true"
-            />
-            <span
-              className="build-handle build-handle--sw"
-              data-handle="sw"
-              aria-hidden="true"
-            />
-            <span
-              className="build-handle build-handle--se"
-              data-handle="se"
-              aria-hidden="true"
-            />
-
-            <FluidWordmark
-              text={SITE_META.wordmark}
-              variant="hero"
-              srText={`${dict.hero.fullName}, ${dict.hero.roleLine}`}
-            />
-          </div>
-
-          <div
-            ref={cursorARef}
-            className="ghost-cursor ghost-cursor--a"
-            aria-hidden="true"
-          >
-            <svg width="16" height="16" viewBox="0 0 20 20" fill="none">
-              <path
-                d="M3 2.5L16.5 9.2L10.2 11.1L7.8 17.2L3 2.5Z"
-                fill="#2541ff"
-                stroke="#f5f5f3"
-                strokeWidth="1.4"
-              />
-            </svg>
-            <span ref={sayARef} className="ghost-cursor__pill">
-              {dict.hero.ghostSayType}
-            </span>
-          </div>
-
-          <div
-            ref={cursorBRef}
-            className="ghost-cursor ghost-cursor--b"
-            aria-hidden="true"
-          >
-            <svg width="16" height="16" viewBox="0 0 20 20" fill="none">
-              <path
-                d="M3 2.5L16.5 9.2L10.2 11.1L7.8 17.2L3 2.5Z"
-                fill="#ff5b2e"
-                stroke="#f5f5f3"
-                strokeWidth="1.4"
-              />
-            </svg>
-            <span
-              ref={sayBRef}
-              className="ghost-cursor__pill ghost-cursor__pill--warm"
-            >
-              {dict.hero.ghostSayColor}
-            </span>
-          </div>
-        </div>
-
-        <div className="hero-bottom">
-          <p className="hero-statement">
-            {dict.hero.statement}{" "}
-            <span className="hero-accent">
-              {dict.hero.accentPhrase}
-              <svg
-                className="hero-underline"
-                viewBox="0 0 220 14"
-                fill="none"
-                preserveAspectRatio="none"
-                aria-hidden="true"
-              >
-                <path
-                  ref={underlineRef}
-                  d="M3 10.5C56 4.2 148 2.8 217 8.4"
-                  stroke={strokeHex}
-                  strokeWidth="3.2"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </span>
-          </p>
-
-          <div className="hero-ctas">
-            <Link
-              href={prefixPath(dict.lang, "/work")}
-              className="btn-fill"
-              data-fill
-            >
-              <span className="btn-fill__bg" aria-hidden="true" />
-              <span>{dict.hero.primaryCta}</span>
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => setCmdkOpen(true)}
-              className="btn-fill btn-fill--ghost"
-              data-fill
-            >
-              <span className="btn-fill__bg" aria-hidden="true" />
-              <span>{dict.hero.secondaryCta} (⌘K)</span>
-            </button>
-          </div>
-        </div>
+    <section ref={ref} id="top" className={`hero-section ${styles.cover}`} data-portfolio-cover>
+      <div className={styles.signature} data-signature aria-hidden="true">
+        <span>herky.</span><span>Bandung, Indonesia</span>
       </div>
+      <p className={styles.openingLine} aria-hidden="true" data-opening-line>
+        {phrase.split(" ").map((word, i) => <span key={i}><span>{word}</span>{" "}</span>)}
+      </p>
+      <BandungSketch className={styles.sketch} />
+      <svg aria-hidden="true" data-ink-study className={styles.study} viewBox="0 0 1500 860"
+        fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" preserveAspectRatio="none">
+        <path pathLength="100" d="M491 414 Q474 437 420 469 C444 455 468 450 518 442 Q604 432 653 434 L638 425 Q616 398 614 335 L605 343" />
+        <path pathLength="100" d="M1091 71 Q1092 95 1078 124 C1022 237 994 322 997 446 Q1005 605 1066 730 C1101 794 1145 822 1180 873" />
+        <path pathLength="100" d="M837 289 Q820 265 819 230 L826 253 C837 277 856 295 892 316" />
+        <path pathLength="100" d="M696 548 Q784 472 845 478 C937 491 968 569 976 652 L973 635" />
+      </svg>
+      <div className={styles.caption}>
+        <button type="button" onClick={() => scrollToTarget("#decide")}>
+          [{id ? "Gulir untuk menjelajah" : "Scroll to explore"}]
+        </button>
+        <p>{id ? "Saya Rizky Ananda Herly, mahasiswa Sistem Informasi di Telkom University. Saya merancang basis data dan membangun backend." :
+          "I’m Rizky Ananda Herly. I study Information Systems at Telkom University and build backends and databases in Bandung."}</p>
+      </div>
+      <h1 className={styles.name} data-kinetic-name aria-label={dict.hero.fullName}>
+        {columns.map(([top, bottom, width, split], i) => (
+          <span key={i} className={styles.column} data-pair aria-hidden="true" style={{ flex: width }}>
+            {[top, bottom].map((key, row) => (
+              <svg key={row} viewBox="0 0 100 100" preserveAspectRatio="none"
+                style={{ transform: `scaleY(${row ? 1 - split : split})` }} data-letter={key}>
+                <path fillRule="evenodd" d={lettering[key]} />
+              </svg>
+            ))}
+          </span>
+        ))}
+        <span className={styles.trail} aria-hidden="true">
+          {phrase.split(" ").map((word, i) => <span key={i} data-word>{word}</span>)}
+        </span>
+      </h1>
     </section>
   );
 }

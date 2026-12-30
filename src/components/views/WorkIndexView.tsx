@@ -1,23 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { gsap } from "gsap";
 import { BrandIcon } from "@/components/BrandIcon";
 import { ViewportVideo } from "@/components/ViewportVideo";
-import { prefersReducedMotion } from "@/engine/env";
 import { getDictionary, prefixPath } from "@/data/site";
 import type { BrandKey, Lang } from "@/data/types";
+import { ProjectField } from "./work/ProjectField";
+import { canBrowse, createWheelCaption, useWorkTransition } from "./work/workMotion";
+import styles from "./work/Work.module.css";
 
 type ViewMode = "wheel" | "grid" | "list";
 
 interface WorkEntry {
   index: string;
   title: string;
-  subtitle: string;
-  role: string;
-  line: string;
   tags: [string, string];
   year: string;
   href: string;
@@ -28,10 +26,28 @@ interface WorkEntry {
 }
 
 const SLOTS = [-2, -1, 0, 1, 2] as const;
+const modes = ["list", "wheel", "grid"] as const;
+type Selection = { mode: ViewMode; index: number };
+let returnToWork: Selection | null = null;
 
 function mod(n: number, m: number): number {
   return ((n % m) + m) % m;
 }
+
+const WheelTitle = memo(function WheelTitle({ title }: { title: string }) {
+  const glyphs = Array.from(title);
+  const last = glyphs.length - 1;
+  const spread = Math.min(200, last * 26);
+  return (
+    <span className={styles.letters} style={{ fontSize: `min(1em, ${173 / glyphs.length}cqi)` }}>
+      {glyphs.map((char, i) => (
+        <span key={i} data-letter={char} style={{ animationDelay: `${140 + Math.round(spread * (i / (last || 1)) ** .85)}ms` }}>
+          {char}
+        </span>
+      ))}
+    </span>
+  );
+});
 
 export function WorkIndexView({ lang }: { lang: Lang }) {
   const dict = getDictionary(lang);
@@ -44,9 +60,6 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
       ...dict.projects.map((p) => ({
         index: p.index,
         title: p.title,
-        subtitle: p.subtitle,
-        role: p.role,
-        line: p.cardLine,
         tags: p.cardTags,
         year: p.yearShort,
         href: prefixPath(lang, `/work/${p.slug}`),
@@ -58,9 +71,6 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
       {
         index: "04",
         title: dict.pitch.title,
-        subtitle: dict.pitch.badge,
-        role: dict.pitch.format,
-        line: dict.pitch.cardLine,
         tags: dict.pitch.cardTags,
         year: dict.pitch.yearShort,
         href: prefixPath(lang, "/work/careercode"),
@@ -73,6 +83,7 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
     [dict.pitch, dict.projects, dict.workView.openCase, dict.workView.openPitch, lang]
   );
 
+  const root = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const leftRefs = useRef<(HTMLDivElement | null)[]>([]);
   const rightRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -80,36 +91,67 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
   const targetRef = useRef(0);
   const currentRef = useRef(0);
   const velRef = useRef(0);
-  const snapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wakeWheel = useRef<() => void>(() => {});
   const activeIdxRef = useRef(0);
   const baseRoundRef = useRef(0);
 
   const stepBy = useCallback((delta: number) => {
     targetRef.current = Math.round(targetRef.current) + delta;
+    wakeWheel.current();
   }, []);
 
-  useEffect(() => {
+  const select = useCallback((index: number) => {
+    activeIdxRef.current = index;
+    setActiveIdx(index);
+  }, []);
+
+  const alignWheel = useCallback((index: number) => {
+    currentRef.current = targetRef.current = baseRoundRef.current = index;
+    velRef.current = 0;
+    setBaseRound(index);
+  }, []);
+
+  useLayoutEffect(() => {
+    const previous = history.state?.herkyWork ?? returnToWork;
+    if (!previous || !modes.includes(previous.mode) || !items[previous.index]) return;
+    const focus = () => {
+      if (document.querySelector('[role="dialog"]:not([hidden])')) return;
+      root.current?.querySelector<HTMLElement>(
+        `.wheel-open-btn, [data-work-item="${previous.index}"]`
+      )?.focus({ preventScroll: true });
+    };
+    let frame = requestAnimationFrame(() => {
+      returnToWork = null;
+      select(previous.index);
+      alignWheel(previous.index);
+      setMode(previous.mode);
+      frame = requestAnimationFrame(focus);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [alignWheel, items, select]);
+
+  useLayoutEffect(() => {
     if (mode !== "wheel") return;
     const stage = stageRef.current;
     if (!stage) return;
 
     const total = items.length;
-    const reduced = prefersReducedMotion();
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const caption = createWheelCaption(stage, currentRef.current);
 
     const layoutSlots = () => {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const compact = vw <= 900;
 
-      const cur = reduced ? Math.round(targetRef.current) : currentRef.current;
+      const cur = motion.matches ? Math.round(targetRef.current) : currentRef.current;
       const baseInt = Math.round(cur);
       const frac = cur - baseInt;
-      const vel = reduced ? 0 : velRef.current;
+      const vel = motion.matches ? 0 : velRef.current;
 
       const nextActive = mod(baseInt, total);
       if (nextActive !== activeIdxRef.current) {
-        activeIdxRef.current = nextActive;
-        setActiveIdx(nextActive);
+        select(nextActive);
       }
       if (baseInt !== baseRoundRef.current) {
         baseRoundRef.current = baseInt;
@@ -123,6 +165,12 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
         const rel = slotOffset - frac;
         const leftEl = leftRefs.current[slotIdx];
         const rightEl = rightRefs.current[slotIdx];
+        if (leftEl) {
+          const focus = Math.min(1, Math.abs(rel)) * .9;
+          const speed = Math.min(1, Math.abs(vel) * 9) * 1.1;
+          const blur = compact || motion.matches ? 0 : Math.round((focus + speed) * 8) / 8;
+          leftEl.style.filter = blur ? `blur(${blur}px)` : "";
+        }
 
         if (compact) {
           if (leftEl) {
@@ -174,62 +222,91 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
       });
     };
 
-    const tick = () => {
+    let frame = 0;
+    let last = 0;
+    let snapTimer: ReturnType<typeof setTimeout>;
+    const tick = (time: number) => {
+      frame = 0;
+      const frames = last ? Math.min(3, (time - last) * 0.06) : 1;
       const prev = currentRef.current;
-      currentRef.current += (targetRef.current - currentRef.current) * 0.105;
-      velRef.current = currentRef.current - prev;
+      const delta = targetRef.current - prev;
+      const settled = motion.matches || Math.abs(delta) < 0.0001;
+      currentRef.current = settled ? targetRef.current : prev + delta * (1 - 0.91 ** frames);
+      velRef.current = settled ? 0 : (currentRef.current - prev) / frames;
       layoutSlots();
+      const moving = caption(currentRef.current, targetRef.current, frames, motion.matches);
+      last = settled && !moving ? 0 : time;
+      if (last) frame = requestAnimationFrame(tick);
     };
 
-    gsap.ticker.add(tick);
+    const wake = () => {
+      if (!frame) frame = requestAnimationFrame(tick);
+    };
+    wakeWheel.current = wake;
     layoutSlots();
 
     const scheduleSnap = () => {
-      if (snapTimer.current) clearTimeout(snapTimer.current);
-      snapTimer.current = setTimeout(() => {
+      clearTimeout(snapTimer);
+      snapTimer = setTimeout(() => {
         targetRef.current = Math.round(targetRef.current);
+        wake();
       }, 180);
     };
 
     const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || !canBrowse()) return;
       e.preventDefault();
       const raw = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
       const step = Math.max(-0.55, Math.min(0.55, raw * 0.0024));
       targetRef.current += step;
+      wake();
       scheduleSnap();
     };
 
+    let pointer = -1;
     let dragging = false;
     let dragStart = 0;
     let dragBase = 0;
 
     const onDown = (e: PointerEvent) => {
-      if ((e.target as Element | null)?.closest("a, button")) return;
-      dragging = true;
+      if (!e.isPrimary || e.button !== 0 || (e.target as Element)?.closest(".wheel-actions")) return;
+      clearTimeout(snapTimer);
+      pointer = e.pointerId;
+      dragging = false;
       dragStart = window.innerWidth <= 900 ? e.clientX : e.clientY;
       dragBase = targetRef.current;
     };
 
     const onMove = (e: PointerEvent) => {
-      if (!dragging) return;
+      if (e.pointerId !== pointer) return;
       const pos = window.innerWidth <= 900 ? e.clientX : e.clientY;
       const delta = dragStart - pos;
+      if (!dragging && Math.abs(delta) < 6) return;
+      dragging = true;
+      stage.setPointerCapture(pointer);
       targetRef.current = dragBase + delta / 230;
+      wake();
     };
 
-    const onUp = () => {
+    const onUp = (e: PointerEvent) => {
+      if (e.pointerId !== pointer) return;
+      pointer = -1;
       if (!dragging) return;
       dragging = false;
       targetRef.current = Math.round(targetRef.current);
+      wake();
     };
 
     const onKey = (e: KeyboardEvent) => {
+      if (!canBrowse(e)) return;
       if (e.key === "ArrowDown" || e.key === "ArrowRight") {
         e.preventDefault();
         stepBy(1);
       } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
         e.preventDefault();
         stepBy(-1);
+      } else if (e.key === "Enter" && document.activeElement === document.body) {
+        stage.querySelector<HTMLElement>(".wheel-open-btn")?.click();
       }
     };
 
@@ -239,10 +316,14 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
     window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", wake);
+    motion.addEventListener("change", wake);
 
     return () => {
-      if (snapTimer.current) clearTimeout(snapTimer.current);
-      gsap.ticker.remove(tick);
+      clearTimeout(snapTimer);
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", wake);
+      motion.removeEventListener("change", wake);
       stage.removeEventListener("wheel", onWheel);
       stage.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointermove", onMove);
@@ -250,17 +331,41 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
       window.removeEventListener("pointercancel", onUp);
       window.removeEventListener("keydown", onKey);
     };
-  }, [items.length, mode, stepBy]);
+  }, [items, mode, stepBy, select]);
+
+  const captureMedia = useWorkTransition(root, mode);
+  const changeMode = (next: ViewMode) => {
+    if (mode === next) return;
+    captureMedia();
+    if (next === "wheel") alignWheel(activeIdxRef.current);
+    setMode(next);
+  };
 
   const active = items[activeIdx] || items[0];
 
   return (
-    <section className={`work-index work-index--${mode}`} aria-label={dict.workHeading}>
+    <section
+      ref={root}
+      className={`work-index work-index--${mode} ${styles.index}`}
+      aria-label={dict.workHeading}
+      data-project={active.index}
+      onClickCapture={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const anchor = (e.target as Element).closest("a");
+        const index = items.findIndex((item) => item.href === anchor?.pathname);
+        if (index === -1) return;
+        returnToWork = { mode, index };
+        history.replaceState({ ...history.state, herkyWork: returnToWork }, "");
+      }}
+    >
+      <div id="work-panel" role="tabpanel" aria-labelledby={`mode-${mode}`}>
       {mode === "wheel" ? (
         <div
           ref={stageRef}
           className="wheel-stage"
           data-lenis-prevent
+          data-pulse-on-tap
+          onDragStart={(event) => event.preventDefault()}
         >
           <div className="wheel-arc wheel-arc--left">
             {SLOTS.map((slotOffset, slotIdx) => {
@@ -269,7 +374,7 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
               const isCenter = slotOffset === 0;
               return (
                 <div
-                  key={`${slotOffset}-${entry.index}`}
+                  key={slotOffset}
                   ref={(el) => {
                     leftRefs.current[slotIdx] = el;
                   }}
@@ -279,6 +384,7 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
                     <Link
                       href={entry.href}
                       className="wheel-card__frame"
+                      data-work-media
                       aria-label={`${entry.title}: ${entry.cta}`}
                     >
                       {entry.video ? (
@@ -298,7 +404,8 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
                           alt={entry.title}
                           width={1280}
                           height={720}
-                          priority
+                          loading="eager"
+                          fetchPriority="high"
                           sizes="(max-width: 900px) 88vw, 40vw"
                           className="wheel-card__img"
                         />
@@ -326,16 +433,26 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
             })}
           </div>
 
-          <div className="wheel-center">
-            <span className="wheel-counter">
-              N°{active.index} / 0{items.length}
+          <div className={`wheel-center ${styles.center}`}>
+            <span className={`wheel-counter ${styles.window}`} data-caption-lag="0.16">
+              {items.map((item, i) => (
+                <span key={item.href} aria-hidden={i !== activeIdx}>N°{item.index} / 0{items.length}</span>
+              ))}
             </span>
 
-            <h1 className="wheel-title">{active.title}</h1>
+            <h1 className={`wheel-title ${styles.window} ${styles.headline}`} aria-label={active.title} data-caption-lag="0.12">
+              {items.map((item, i) => (
+                <span key={item.href} aria-hidden={i !== activeIdx}><WheelTitle title={item.title} /></span>
+              ))}
+            </h1>
 
-            <div className="wheel-chips">
-              <span className="wheel-chip">{active.tags[0]}</span>
-              <span className="wheel-chip">{active.year}</span>
+            <div className={styles.window} data-caption-lag="0.095">
+              {items.map((item, i) => (
+                <span key={item.href} className="wheel-chips" aria-hidden={i !== activeIdx}>
+                  <span className="wheel-chip">{item.tags[0]}</span>
+                  <span className="wheel-chip">{item.year}</span>
+                </span>
+              ))}
             </div>
 
             <div className="wheel-actions">
@@ -348,9 +465,15 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
                 ‹
               </button>
 
-              <Link href={active.href} className="wheel-open-btn">
-                <span className="roll-text" data-text={active.cta}>
-                  <span>{active.cta}</span>
+              <Link href={active.href} className="wheel-open-btn" aria-label={active.cta}>
+                <span className={styles.window} data-caption-lag="0.075">
+                  {items.map((item, i) => (
+                    <span key={item.href} aria-hidden={i !== activeIdx}>
+                      <span className="roll-text" data-text={item.cta}>
+                        <span>{item.cta}</span>
+                      </span>
+                    </span>
+                  ))}
                 </span>
               </Link>
 
@@ -374,7 +497,7 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
               const isCenter = slotOffset === 0;
               return (
                 <div
-                  key={`emb-${slotOffset}-${entry.index}`}
+                  key={slotOffset}
                   ref={(el) => {
                     rightRefs.current[slotIdx] = el;
                   }}
@@ -394,122 +517,47 @@ export function WorkIndexView({ lang }: { lang: Lang }) {
         </div>
       ) : null}
 
-      {mode === "grid" ? (
-        <div className="work-grid-stage">
-          <header className="subpage-head">
-            <h1 className="subpage-title">{dict.workHeading}</h1>
-            <p className="subpage-sub">{dict.workMeta}</p>
-          </header>
-
-          <div className="work-cards-grid">
-            {items.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="work-gallery-card"
-              >
-                <div className="work-gallery-card__media">
-                  {item.video ? (
-                    <ViewportVideo
-                      video={item.video}
-                      poster={item.poster}
-                      alt={item.title}
-                      width={1280}
-                      height={720}
-                      sizes="(max-width: 900px) 92vw, 45vw"
-                    />
-                  ) : (
-                    <Image
-                      src={item.poster}
-                      alt={item.title}
-                      width={1280}
-                      height={720}
-                      sizes="(max-width: 900px) 92vw, 45vw"
-                      className="wheel-card__img"
-                    />
-                  )}
-                </div>
-                <div className="work-gallery-card__foot">
-                  <div>
-                    <span className="work-gallery-card__idx">N°{item.index}</span>
-                    <h2 className="work-gallery-card__title">{item.title}</h2>
-                    <p className="work-gallery-card__line">{item.line}</p>
-                  </div>
-                  <div className="work-clean-row__tags">
-                    {item.tags.map((t) => (
-                      <span key={t} className="work-tag">
-                        {t}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
-      {mode === "list" ? (
-        <div className="work-grid-stage">
-          <header className="subpage-head">
-            <h1 className="subpage-title">{dict.workHeading}</h1>
-            <p className="subpage-sub">{dict.workMeta}</p>
-          </header>
-
-          <div className="work-clean-list">
-            {items.map((item) => (
-              <Link key={item.href} href={item.href} className="work-clean-row">
-                <span className="work-clean-row__idx">{item.index}</span>
-                <div className="work-clean-row__main">
-                  <h2 className="work-clean-row__title">{item.title}</h2>
-                  <p className="work-clean-row__line">{item.role} · {item.line}</p>
-                </div>
-                <div className="work-clean-row__tags">
-                  {item.tags.map((t) => (
-                    <span key={t} className="work-tag">
-                      {t}
-                    </span>
-                  ))}
-                </div>
-                <span className="work-clean-row__year">{item.year}</span>
-              </Link>
-            ))}
-          </div>
-        </div>
-      ) : null}
+      {mode !== "wheel" && (
+        <ProjectField
+          key={mode}
+          mode={mode}
+          items={items}
+          active={activeIdx}
+          onSelect={select}
+          heading={dict.workHeading}
+        />
+      )}
+      </div>
 
       <div
         className="work-mode-dock"
         role="tablist"
         aria-label={lang === "id" ? "Mode tampilan karya" : "Work view mode"}
+        onKeyDown={(event) => {
+          const step = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+          if (!step) return;
+          event.preventDefault();
+          const next = modes[mod(modes.indexOf(mode) + step, modes.length)];
+          changeMode(next);
+          event.currentTarget.querySelector<HTMLElement>(`#mode-${next}`)?.focus();
+        }}
       >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === "list"}
-          className={`work-mode-btn ${mode === "list" ? "is-active" : ""}`}
-          onClick={() => setMode("list")}
-        >
-          {dict.workView.listLabel}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === "wheel"}
-          className={`work-mode-btn ${mode === "wheel" ? "is-active" : ""}`}
-          onClick={() => setMode("wheel")}
-        >
-          {dict.workView.wheelLabel}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === "grid"}
-          className={`work-mode-btn ${mode === "grid" ? "is-active" : ""}`}
-          onClick={() => setMode("grid")}
-        >
-          {dict.workView.gridLabel}
-        </button>
+        <span aria-hidden="true" className={styles.indicator} />
+        {modes.map((value) => (
+          <button
+            key={value}
+            type="button"
+            id={`mode-${value}`}
+            role="tab"
+            tabIndex={mode === value ? 0 : -1}
+            aria-selected={mode === value}
+            aria-controls="work-panel"
+            className={`work-mode-btn ${mode === value ? "is-active" : ""}`}
+            onClick={() => changeMode(value)}
+          >
+            {dict.workView[`${value}Label`]}
+          </button>
+        ))}
       </div>
     </section>
   );

@@ -5,7 +5,7 @@ import { gsap } from "gsap";
 import { prefersReducedMotion } from "@/engine/env";
 import type { Lang } from "@/data/types";
 
-function routeBadgeForPath(rawPath: string, lang: Lang): string {
+export function routeBadgeForPath(rawPath: string, lang: Lang): string {
   const path = (rawPath || "/").split("?")[0].split("#")[0];
   const base =
     path === "/id" ? "/" : path.startsWith("/id/") ? path.slice(3) || "/" : path;
@@ -17,8 +17,10 @@ function routeBadgeForPath(rawPath: string, lang: Lang): string {
   if (base === "/work/pelita-bahagia") return "Pelita";
   if (base === "/work/careercode") return "Pitch";
   if (base === "/motionlab") return "Motion";
-  if (base === "/record") return lang === "id" ? "Jejak" : "Record";
-  if (base === "/about") return lang === "id" ? "Profil" : "About";
+  if (base === "/record" || base.startsWith("/record/")) {
+    return lang === "id" ? "Jejak" : "Record";
+  }
+  if (base === "/about" || base === "/about/hobby") return lang === "id" ? "Profil" : "About";
   return "Herky";
 }
 

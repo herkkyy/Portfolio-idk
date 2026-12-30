@@ -1,14 +1,16 @@
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { initScroll, resetScroll, startScroll, stopScroll } from "./scroll";
+import { initScroll, releaseBootScroll, resetScroll, scrollToTarget, startScroll, stopScroll } from "./scroll";
 import { initReveals } from "./reveal";
 import { initCursor, initMagnetic } from "./interactions";
 import { runLoader } from "./loader";
-import { playEnter, playLeave } from "./transition";
+import { playEnter, playLeave, resetVeilSurface } from "./transition";
 import { prefersReducedMotion } from "./env";
+import { waitForFrameRun } from "./frameReady";
+import { prepareScene } from "./prepareScene";
 
 export { onScroll, scrollState, scrollToTarget, stopScroll, startScroll } from "./scroll";
-export { setTransition } from "./transition";
+export { resetVeilSurface, setTransition, skipNextVeilEnter } from "./transition";
 export { ease, isTouch, isMobile, prefersReducedMotion } from "./env";
 
 export type PageFn = (page: {
@@ -66,6 +68,9 @@ function initPage() {
     const offMag = initMagnetic(document);
     cleanups.push(offMag);
   });
+  const reveal = () => intro?.play();
+  window.addEventListener("rh:veil-reveal", reveal, { once: true });
+  cleanups.push(() => window.removeEventListener("rh:veil-reveal", reveal));
   ready = true;
   pageFns.forEach(runPageFn);
   gsap.delayedCall(0.05, () => ScrollTrigger.refresh());
@@ -79,15 +84,29 @@ export async function boot(setup?: () => void) {
   initCursor();
   setup?.();
   stopScroll();
+  // Let the CSS stroke paint while React finishes mounting the rest of Home.
+  const drawing = document.documentElement.dataset.bootLock === "home";
+  if (drawing) {
+    await waitForFrameRun(250);
+    if (ready || document.documentElement.dataset.veilNav) return;
+  }
   initPage();
-  await runLoader();
-  startScroll();
-  ScrollTrigger.refresh();
-  intro?.play();
+  try {
+    await runLoader();
+  } finally {
+    if (!document.querySelector("[data-portfolio-cover][data-first-visit]:not([data-ready])")) {
+      releaseBootScroll();
+    }
+    startScroll();
+  }
+  if (!drawing) ScrollTrigger.refresh();
+  if (intro?.paused()) intro.play();
 }
 
 export async function leave(nextHref?: string) {
+  if (nextHref) prepareScene(nextHref);
   stopScroll();
+  releaseBootScroll();
   await playLeave(nextHref);
 }
 
@@ -103,17 +122,25 @@ export function cleanup() {
 
 export async function enter({ transition = true, scrollTop = true } = {}) {
   if (!booted) return;
+  releaseBootScroll();
   cleanup();
   if (scrollTop) resetScroll();
   initPage();
-  if (transition) await playEnter();
+  if (transition) {
+    await playEnter();
+  } else {
+    resetVeilSurface();
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
+    }
+  }
   startScroll();
   ScrollTrigger.refresh();
-  intro?.play();
+  if (intro?.paused()) intro.play();
   if (location.hash) {
-    const el = document.querySelector(location.hash);
+    const el = document.querySelector<HTMLElement>(location.hash);
     if (el) {
-      setTimeout(() => el.scrollIntoView({ behavior: "smooth" }), 60);
+      requestAnimationFrame(() => { if (el.isConnected) scrollToTarget(el); });
     }
   }
 }

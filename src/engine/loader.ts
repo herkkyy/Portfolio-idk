@@ -1,26 +1,23 @@
 import { gsap } from "gsap";
 import { prefersReducedMotion } from "./env";
 import {
-  BOOT_STEPS,
   setBootBusy,
   setVeilMode,
   syncVeilDom,
   veilState,
   waitVeilReady,
 } from "./veil";
+import { BOOT_CLIMB_HOPS, VEIL_TIMINGS } from "./veilTiming";
+import { veilCounter } from "./veilCounter";
+import { waitForFrameRun, waitForSurface } from "./frameReady";
 
-function criticalAssets(): Promise<unknown>[] {
-  const imgs = [
-    ...document.querySelectorAll<HTMLImageElement>(
-      "img[data-critical], [data-intro] img"
-    ),
-  ];
-  return [
-    document.fonts.ready,
-    ...imgs.map((i) =>
-      i.complete ? Promise.resolve() : i.decode().catch(() => {})
-    ),
-  ];
+function fullBoot() {
+  try {
+    sessionStorage.setItem("rh:veil-seen", "1");
+  } catch {
+    // Storage can be disabled in private browsing.
+  }
+  return !!document.documentElement.dataset.bootLock;
 }
 
 export async function runLoader(): Promise<void> {
@@ -32,7 +29,10 @@ export async function runLoader(): Promise<void> {
     return;
   }
 
-  if (prefersReducedMotion()) {
+  const cover = document.querySelector<HTMLElement>("[data-portfolio-cover]");
+  const full = fullBoot();
+  if (cover && full) cover.dataset.firstVisit = "true";
+  if (cover || prefersReducedMotion()) {
     veilState.uTop = -0.12;
     veilState.uBot = 1.12;
     veilState.active = false;
@@ -54,67 +54,29 @@ export async function runLoader(): Promise<void> {
   veilState.active = true;
   syncVeilDom();
 
-  const curSlot = root.querySelector<HTMLElement>("[data-veil-cur]");
-  const nextSlot = root.querySelector<HTMLElement>("[data-veil-next]");
-  const outNodes = root.querySelectorAll<HTMLElement>("[data-veil-out]");
   const bootLayer = root.querySelector<HTMLElement>("[data-veil-boot]");
-
-  const assetsReady = Promise.race([
-    Promise.allSettled(criticalAssets()),
-    new Promise((r) => setTimeout(r, 2000)),
-  ]);
-
-  if (curSlot && nextSlot) {
-    gsap.set(curSlot, { yPercent: 0, opacity: 1 });
-    gsap.set(nextSlot, { yPercent: 105, opacity: 0 });
-  }
-
-  // Wait briefly for the veil WebGL shader to finish compiling before stepping digits
-  await waitVeilReady(900);
-  await new Promise<void>((r) => requestAnimationFrame(() => r()));
-
-  // Smooth non-skippable Carter odometer stepping cleanly through 0 -> 100
-  await Promise.all([
-    assetsReady,
-    new Promise<void>((resolve) => {
-      const odoTl = gsap.timeline({
-        onComplete: () => resolve(),
+  if (bootLayer) bootLayer.hidden = !full;
+  const assets = Promise.all([waitVeilReady(900), waitForSurface(full ? 3500 : 900, full)]);
+  let counter: ReturnType<typeof veilCounter> | undefined;
+  if (full) {
+    root.dataset.fullBoot = "true";
+    counter = veilCounter(root);
+    const { value, update } = counter;
+    const climb = gsap.timeline();
+    for (const hop of BOOT_CLIMB_HOPS) {
+      climb.to(value, {
+        pct: hop.to, delay: hop.delay, duration: hop.duration,
+        ease: "power1.inOut", onUpdate: update,
       });
-
-      for (let i = 1; i < BOOT_STEPS.length; i++) {
-        const curVal = String(BOOT_STEPS[i - 1]);
-        const nextVal = String(BOOT_STEPS[i]);
-        const at = (i - 1) * 0.132;
-
-        odoTl
-          .add(() => {
-            if (!curSlot || !nextSlot) return;
-            curSlot.textContent = curVal;
-            nextSlot.textContent = nextVal;
-            gsap.set(curSlot, { yPercent: 0, opacity: 1 });
-            gsap.set(nextSlot, { yPercent: 105, opacity: 0.35 });
-          }, at)
-          .to(
-            curSlot,
-            { yPercent: -105, opacity: 0, duration: 0.115, ease: "expo.inOut" },
-            at
-          )
-          .to(
-            nextSlot,
-            { yPercent: 0, opacity: 1, duration: 0.115, ease: "expo.out" },
-            at
-          );
-      }
-      odoTl.add(() => {
-        if (curSlot && nextSlot) {
-          curSlot.textContent = "100";
-          gsap.set(curSlot, { yPercent: 0, opacity: 1 });
-          gsap.set(nextSlot, { yPercent: 105, opacity: 0 });
-        }
-      }, (BOOT_STEPS.length - 1) * 0.132);
-      odoTl.to({}, { duration: 0.07 });
-    }),
-  ]);
+    }
+    await Promise.all([climb.then(), assets]);
+    await waitForFrameRun();
+    await gsap.timeline()
+      .to(value, { pct: 100, duration: .62, ease: "power2.out", onUpdate: update })
+      .to({}, { duration: .18 }).then();
+  } else {
+    await assets;
+  }
 
   let revealedDispatched = false;
   await new Promise<void>((resolve) => {
@@ -122,37 +84,52 @@ export async function runLoader(): Promise<void> {
       onComplete: () => resolve(),
     });
 
-    tl.to(
-      outNodes,
-      {
-        y: -26,
-        autoAlpha: 0,
-        duration: 0.26,
-        stagger: 0.035,
-        ease: "power2.in",
-      },
-      0
-    );
+    if (counter) {
+      tl.to(
+        counter.word,
+        {
+          yPercent: -120,
+          autoAlpha: 0,
+          duration: 0.44,
+          ease: "power2.in",
+        },
+        0
+      );
+      tl.to(
+        counter.travel,
+        {
+          y: "-=140",
+          autoAlpha: 0,
+          duration: 0.48,
+          ease: "power2.in",
+        },
+        0.03
+      );
+    }
 
     tl.to(
       veilState,
       {
         uBot: 1.08,
-        duration: 0.94,
-        ease: "power2.inOut",
+        duration: full ? VEIL_TIMINGS.bootLiftDuration : VEIL_TIMINGS.repeatBootLiftDuration,
+        ease: "expo.inOut",
         onUpdate: () => {
           syncVeilDom();
-          if (!revealedDispatched && veilState.uBot >= 0.42) {
+          if (
+            !revealedDispatched &&
+            veilState.uBot >= VEIL_TIMINGS.revealThreshold
+          ) {
             revealedDispatched = true;
             document.documentElement.classList.add("is-loaded");
             window.dispatchEvent(new CustomEvent("rh:veil-reveal"));
           }
         },
       },
-      0.06
+      full ? 0.06 : 0
     );
   });
 
+  delete root.dataset.fullBoot;
   if (bootLayer) bootLayer.hidden = true;
   veilState.active = false;
   setBootBusy(false);

@@ -1,16 +1,15 @@
 import type { Lang, SiteDictionary } from "./types";
 
 export const SITE_META = {
-  url: "https://rizkyherly.vercel.app",
+  url: process.env.NEXT_PUBLIC_SITE_URL || "https://herky.dev",
   name: "Rizky Ananda Herly",
-  wordmark: "HERKY.",
+  wordmark: "herky.",
   fullWordmark: "RIZKY HERLY",
   handle: "herky.",
   email: "rizkyherly14@gmail.com",
   github: "https://github.com/herkkyy",
   linkedin: "https://www.linkedin.com/in/rizkyanandaherly/",
   instagram: "https://www.instagram.com/rizkyanly/",
-  cvUrl: "/cv-rizky-ananda-herly.pdf",
   portrait: "/media/about/rizky-herly.jpg",
 } as const;
 
@@ -67,8 +66,8 @@ const EN: SiteDictionary = {
     primaryCta: "Open press wheel",
     secondaryCta: "Quick jump",
     scrollHint: "Scroll",
-    ghostSayType: "Mona Sans · bold",
-    ghostSayColor: "#2541ff accent",
+    ghostSayType: "Bricolage · 800",
+    ghostSayColor: "#3a1fff accent",
     ghostSayDone: "Ready. Drag any frame corner",
     ghostSayDrag: "Snapping back to grid",
   },
@@ -536,7 +535,8 @@ const EN: SiteDictionary = {
     roleLine: "Public Relations Staff · Mobile Innovation Laboratory (Nov 2026 to present)",
     scopeSummary:
       "Verified scope: Public Relations, Social Media Management, Content Production, Promotional Campaigns, and Media Partnerships.",
-    posterRuleNote: "Autoplay stage · hover to spotlight, click for full-audio screening room",
+    posterRuleNote:
+      "Highlight a card to run its preview · click or tap for full-audio screening room",
     toolsHeading: "Production workflow & accurate tool roles",
     tools: [
       {
@@ -824,8 +824,6 @@ const EN: SiteDictionary = {
       { value: "4", label: "SQL lab classes taught" },
     ],
     cta: "Full profile & record",
-    cvLabel: "Download CV (PDF)",
-    cvNote: "Summary CV · email for custom role brief",
   },
   aboutPage: {
     title: "The Front Office",
@@ -865,9 +863,7 @@ const EN: SiteDictionary = {
     backTop: "Back to top",
     colIndex: "Routes",
     colVerify: "Profiles",
-    colDirect: "Documents",
-    cvPlaceholderLabel: "Curriculum Vitae (PDF)",
-    colophon: "Next.js · GSAP · Lenis · OGL · Bandung, Indonesia",
+    colDirect: "Shortcuts",
   },
   cmdk: {
     placeholder: "Jump to a route, case study, reel, or action...",
@@ -880,7 +876,6 @@ const EN: SiteDictionary = {
     switchThemeLight: "Switch theme to Light Paper",
     switchThemeDark: "Switch theme to Dark Charcoal",
     copyEmail: "Copy email (rizkyherly14@gmail.com)",
-    openCv: "Open Curriculum Vitae (PDF)",
   },
   notFound: {
     code: "404 · Record not found",
@@ -943,8 +938,8 @@ const ID: SiteDictionary = {
     primaryCta: "Buka roda karya",
     secondaryCta: "Pintasan cepat",
     scrollHint: "Gulir",
-    ghostSayType: "Mona Sans · tebal",
-    ghostSayColor: "Aksen #2541ff",
+    ghostSayType: "Bricolage · 800",
+    ghostSayColor: "Aksen #3a1fff",
     ghostSayDone: "Siap. Tarik sudut bingkai",
     ghostSayDrag: "Kembali presisi ke grid",
   },
@@ -1412,7 +1407,8 @@ const ID: SiteDictionary = {
     roleLine: "Public Relations Staff · Mobile Innovation Laboratory (Nov 2026 s.d. sekarang)",
     scopeSummary:
       "Cakupan terverifikasi: Public Relations, Social Media Management, Content Production, Promotional Campaigns, dan Media Partnerships.",
-    posterRuleNote: "Panggung autoplay · arahkan kursor untuk sorotan, klik untuk ruang putar ber-audio",
+    posterRuleNote:
+      "Sorot kartu untuk memutar pratinjau · klik atau ketuk untuk ruang putar ber-audio",
     toolsHeading: "Alur produksi & klasifikasi akurat perangkat kerja",
     tools: [
       {
@@ -1700,8 +1696,6 @@ const ID: SiteDictionary = {
       { value: "4", label: "Kelas praktikum SQL" },
     ],
     cta: "Profil & rekam jejak lengkap",
-    cvLabel: "Unduh CV (PDF)",
-    cvNote: "Ringkasan CV · hubungi email untuk kebutuhan rekrutmen",
   },
   aboutPage: {
     title: "The Front Office",
@@ -1741,9 +1735,7 @@ const ID: SiteDictionary = {
     backTop: "Kembali ke atas",
     colIndex: "Rute",
     colVerify: "Profil",
-    colDirect: "Dokumen",
-    cvPlaceholderLabel: "Curriculum Vitae (PDF)",
-    colophon: "Next.js · GSAP · Lenis · OGL · Bandung, Indonesia",
+    colDirect: "Pintasan",
   },
   cmdk: {
     placeholder: "Cari rute, studi kasus, reel MotionLab, atau aksi...",
@@ -1756,7 +1748,6 @@ const ID: SiteDictionary = {
     switchThemeLight: "Ganti tema ke Kertas Terang",
     switchThemeDark: "Ganti tema ke Grafit Gelap",
     copyEmail: "Salin email (rizkyherly14@gmail.com)",
-    openCv: "Buka Curriculum Vitae (PDF)",
   },
   notFound: {
     code: "404 · Catatan tidak ditemukan",

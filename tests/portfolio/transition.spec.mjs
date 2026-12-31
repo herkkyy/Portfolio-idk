@@ -131,35 +131,26 @@ scenario("Rapid double click yields one navigation and one reader", {}, async (p
   assert.equal(await page.locator("[data-dossier-paper], [data-frozen-rack], [data-extracting]").count(), 0);
 });
 
-scenario("Mobile Socials reverses an in-progress opening", phone, async (page) => {
+scenario("Tapping mobile Socials during the spread keeps history and scroll intact", phone, async page => {
   const desk = "/id/about";
-  const album = desk + "/hobby?photo=golf-swing";
   await ready(page, desk);
   await trace(page);
-  const trigger = page.locator("#hobby-trigger");
-  await trigger.scrollIntoViewIfNeeded();
+  const photo = page.locator('[data-social-photo="3"]');
+  await photo.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
   const before = await state(page);
-  await trigger.tap();
-  await waitFocus(page, "[data-close-hobby]");
-  const running = await page.locator("[data-hobby-gallery]").evaluate((el) =>
-    el.getAnimations({ subtree: true }).some((animation) => animation.playState === "running"));
-  assert.ok(running, "the album should still be opening");
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
-  await waitFocus(page, "#hobby-trigger");
-  await settled(page, desk);
-  await page.goForward();
-  await page.waitForURL(album);
-  await waitFocus(page, "[data-close-hobby]");
-  await page.goBack();
-  await waitFocus(page, "#hobby-trigger");
+  await page.locator("#socials [data-open]").waitFor();
+  const rect = await photo.boundingBox();
+  await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await page.locator("#socials [data-open]").evaluate(el => Promise.all(
+    el.getAnimations({ subtree: true }).map(animation => animation.finished)
+  ));
   await settled(page, desk);
   const after = await state(page);
-  save("hobby-reversal", { before, after });
+  save("socials-tap", { before, after });
   assert.equal(after.y, before.y);
-  assert.equal(after.history, before.history + 1);
-  assert.ok(after.events.every(({ name }) => name === "popstate"));
-  assert.equal(await page.locator("[data-hobby-gallery]").count(), 0);
+  assert.equal(after.history, before.history);
+  assert.deepEqual(after.events, []);
+  assert.equal(await page.getByRole("dialog").count(), 0);
 });
 
 scenario("Ten shelf cycles alternating Escape and browser Back", {}, async (page, t) => {

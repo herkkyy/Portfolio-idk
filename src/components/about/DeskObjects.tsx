@@ -110,11 +110,11 @@ const spotifyProfile = "https://open.spotify.com/user/31ijqr5vpsguucd246mtirwspa
 type Spotify = RadioStatus
   | { status: "loading" | "unavailable"; track?: undefined };
 
-export function useSpotify(desk: RefObject<HTMLElement | null>, focused: boolean, hidden: boolean) {
+export function useSpotify(desk: RefObject<HTMLElement | null>, focused: boolean) {
   const [music, setMusic] = useState<Spotify>({ status: "loading" });
   useEffect(() => {
     const slot = desk.current?.querySelector('[data-slot="vinyl"]');
-    if (!slot || hidden) return;
+    if (!slot) return;
     let inView = false;
     let timer: number;
     let request: AbortController | undefined;
@@ -150,7 +150,7 @@ export function useSpotify(desk: RefObject<HTMLElement | null>, focused: boolean
       window.clearTimeout(timer);
       request?.abort();
     };
-  }, [desk, focused, hidden]);
+  }, [desk, focused]);
   return music;
 }
 

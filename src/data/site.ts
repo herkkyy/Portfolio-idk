@@ -535,30 +535,6 @@ const EN: SiteDictionary = {
     roleLine: "Public Relations Staff · Mobile Innovation Laboratory (Nov 2026 to present)",
     scopeSummary:
       "Verified scope: Public Relations, Social Media Management, Content Production, Promotional Campaigns, and Media Partnerships.",
-    posterRuleNote:
-      "Highlight a card to run its preview · click or tap for full-audio screening room",
-    toolsHeading: "Production workflow & accurate tool roles",
-    tools: [
-      {
-        key: "capcut",
-        name: "CapCut",
-        classification: "Video editing & social campaign production",
-        detail: "Timeline assembly, pacing, captions, and multi-format social campaign cuts.",
-      },
-      {
-        key: "remotion",
-        name: "Remotion",
-        classification: "Programmatic video framework (React)",
-        detail: "Frame-accurate React compositions rendered into crisp 1080p motion assets.",
-      },
-      {
-        key: "claude",
-        name: "Claude Code",
-        classification: "AI-assisted coding workflow for Remotion",
-        detail:
-          "Development assistant used to write and iterate programmatic Remotion components (never a traditional video editor).",
-      },
-    ],
     reels: [
       {
         id: "klepon-bumper",
@@ -858,7 +834,6 @@ const EN: SiteDictionary = {
   },
   footer: {
     prompt: "Open for backend, systems, product, or creative-tech internships.",
-    copyHint: "Click to copy",
     copied: "Copied",
     backTop: "Back to top",
     colIndex: "Routes",
@@ -1407,30 +1382,6 @@ const ID: SiteDictionary = {
     roleLine: "Public Relations Staff · Mobile Innovation Laboratory (Nov 2026 s.d. sekarang)",
     scopeSummary:
       "Cakupan terverifikasi: Public Relations, Social Media Management, Content Production, Promotional Campaigns, dan Media Partnerships.",
-    posterRuleNote:
-      "Sorot kartu untuk memutar pratinjau · klik atau ketuk untuk ruang putar ber-audio",
-    toolsHeading: "Alur produksi & klasifikasi akurat perangkat kerja",
-    tools: [
-      {
-        key: "capcut",
-        name: "CapCut",
-        classification: "Penyuntingan video & produksi kampanye sosial",
-        detail: "Penyusunan ritme potongan gambar, teks layar, dan materi kampanye media sosial.",
-      },
-      {
-        key: "remotion",
-        name: "Remotion",
-        classification: "Framework video terprogram berbasis React",
-        detail: "Komposisi gerak presisi per-frame menggunakan komponen kode React menjadi video 1080p.",
-      },
-      {
-        key: "claude",
-        name: "Claude Code",
-        classification: "Asisten pengembangan kode untuk Remotion",
-        detail:
-          "Alat bantu coding AI untuk menulis dan mengiterasi komponen video terprogram di Remotion (bukan aplikasi edit video konvensional).",
-      },
-    ],
     reels: [
       {
         id: "klepon-bumper",
@@ -1730,7 +1681,6 @@ const ID: SiteDictionary = {
   },
   footer: {
     prompt: "Terbuka untuk magang backend, sistem informasi, produk, atau creative-tech.",
-    copyHint: "Klik untuk menyalin",
     copied: "Tersalin",
     backTop: "Kembali ke atas",
     colIndex: "Rute",

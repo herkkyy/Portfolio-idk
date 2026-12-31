@@ -9,7 +9,6 @@ import { getDictionary, prefixPath, SITE_META } from "@/data/site";
 import { getExperienceDossierBooks } from "@/data/dossiers";
 import { scrollToTarget, leave, cleanup } from "@/engine";
 import { beginNavEpoch, isNavEpochCurrent } from "@/engine/veilTiming";
-import { isAlbumStep, useCloseHobby } from "@/engine/hobby";
 import { prefersReducedMotion } from "@/engine/env";
 import { useUi } from "@/context/UiContext";
 import { swapLocalePath } from "./Header";
@@ -26,7 +25,6 @@ export function CommandPalette() {
   } = useUi();
   const pathname = usePathname() || "/";
   const router = useRouter();
-  const closeAlbum = useCloseHobby();
   const returnFocus = useRef<HTMLElement | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const lang: Lang =
@@ -122,11 +120,6 @@ export function CommandPalette() {
       return;
     }
     if (url.pathname === pathname) return;
-    if (isAlbumStep(pathname, url.pathname)) {
-      if (pathname.endsWith("/hobby")) closeAlbum();
-      else router.push(href, { scroll: false });
-      return;
-    }
     const token = beginNavEpoch();
     router.prefetch(href);
     await leave(href);
@@ -284,7 +277,7 @@ export function CommandPalette() {
                   </Command.Item>
                   <Command.Item
                     value="What’s Up On Socials Social Media Media Sosial Hobby Hobbies Hobi Photography Golf Billiards Fotografi Biliar"
-                    onSelect={() => go(prefixPath(lang, "/about/hobby"))}
+                    onSelect={() => go(prefixPath(lang, "/about#socials"))}
                     className="cmdk-item"
                   >
                     <span className="cmdk-item__num">H</span>

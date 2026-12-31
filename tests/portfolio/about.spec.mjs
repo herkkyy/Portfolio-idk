@@ -51,7 +51,8 @@ for (const prefix of ["", "/id"]) {
     const location = () => page.evaluate(() => [document.URL, history.length, window.scrollY]);
     assert.equal(await page.locator("[data-portrait-stage], .about-story").count(), 0);
     assert.doesNotMatch(await page.locator("body").innerText(), /color wave|particle portrait/i);
-    await page.locator('[data-desk] [data-source="roles"]').waitFor();
+    await page.locator('[data-desk] [data-source="github"]').waitFor();
+    assert.equal(await page.locator("[data-month]").count(), 0);
     assert.equal(await page.locator("[data-desk] [inert] [data-open-panel]").count(), 3);
     assert.equal(await page.locator("[data-desk] [inert] [data-open-panel]").first().evaluate((button) => {
       button.focus();
@@ -114,6 +115,9 @@ for (const prefix of ["", "/id"]) {
         }
       } else if (name === "activity") {
         const toggle = page.locator("[data-activity-toggle]");
+        await page.locator('[data-calendar="disconnected"]').waitFor();
+        assert.equal(await toggle.getAttribute("aria-label"), prefix ? "Organisasi" : "Organizations");
+        await press(toggle);
         assert.equal(await toggle.getAttribute("aria-label"), "GitHub");
         assert.equal(await page.locator("[data-month]").count(), 108);
         await press(page.getByRole("button", { name: /^EISD/ }));
@@ -185,6 +189,41 @@ for (const width of [320, 1059, 1060, 1512]) {
   });
 }
 
+scenario("Interrupted postcard and calendar lifts blend into the resting stack", { height: 861 }, async page => {
+  await page.route("**/api/github", route =>
+    route.fulfill({ json: { days: [{ date: "2026-12-23", count: 9 }] } }));
+  await ready(page, "/about");
+  await page.locator('[data-calendar="ready"]').waitFor();
+  for (const item of ["postcard", "activity"]) {
+    const trigger = page.locator(`[data-slot="${item}"] [data-open-object]`);
+    await trigger.press("Enter");
+    await page.locator("[data-close-object]").waitFor();
+    const trace = await page.evaluate(async item => {
+      const focus = document.querySelector(`[role="dialog"] [data-object="${item}"]`);
+      const slot = document.querySelector(`[data-slot="${item}"]`);
+      const frame = () => new Promise(requestAnimationFrame);
+      await frame();
+      await frame();
+      document.querySelector("[data-close-object]").click();
+      let blend = false;
+      let blank = false;
+      const start = performance.now();
+      while (focus.isConnected && performance.now() - start < 2500) {
+        const alpha = Number(getComputedStyle(focus).opacity);
+        const preview = slot.querySelector("[data-object]");
+        const visible = preview && getComputedStyle(preview).visibility === "visible";
+        if (visible && alpha > .05 && alpha < .95) blend = true;
+        if (!visible && alpha < .1) blank = true;
+        await frame();
+      }
+      return { blend, blank };
+    }, item);
+    assert.deepEqual(trace, { blend: true, blank: false });
+    await trigger.waitFor();
+    assert.equal(await page.locator(`[data-object="${item}"]`).count(), 1);
+  }
+});
+
 scenario("Calendar states and public contribution counts", {
   reduce: true, expectedError: /429|503/,
 }, async (page) => {
@@ -193,7 +232,6 @@ scenario("Calendar states and public contribution counts", {
   await page.route("**/api/github", (route) => route.fulfill(reply));
   await ready(page, "/about");
   await page.locator('[data-object="activity"] [data-open-object]').click();
-  await page.locator("[data-activity-toggle]").click();
   await page.locator('[data-calendar="disconnected"]').waitFor();
   await page.locator("[data-activity-toggle]").click();
   for (const [state, response] of [
@@ -217,6 +255,7 @@ scenario("Organization and selection survive opening a record and returning", { 
   await ready(page, "/about");
   const trigger = page.locator('[data-object="activity"] [data-open-object]');
   await trigger.click();
+  await page.getByRole("button", { name: "Organizations" }).click();
   await page.getByRole("button", { name: /^CCI/ }).click();
   await page.locator('[data-object="activity"] a[href="/record/cci"]').click();
   await page.waitForURL("/record/cci");
@@ -240,18 +279,21 @@ for (const width of [320, 390, 1512]) {
     });
     await ready(page, "/about");
     const trigger = page.locator('[data-object="activity"] [data-open-object]');
-    await trigger.click();
-    assert.equal(requests, 0);
-    const toggle = page.locator("[data-activity-toggle]");
-    const before = await toggle.boundingBox();
-    await toggle.click();
     const calendar = page.locator('[data-calendar="ready"]');
     await calendar.waitFor();
     const cell = calendar.locator('[data-count="9"]');
     const shade = () => cell.evaluate(el => getComputedStyle(el).backgroundColor);
+    assert.equal(await shade(), "rgb(235, 235, 235)");
+    assert.equal(requests, 1);
+    await trigger.click();
+    const toggle = page.locator("[data-activity-toggle]");
+    const before = await toggle.boundingBox();
     assert.equal(await shade(), "rgb(57, 211, 83)");
+    await toggle.click();
     const after = await toggle.boundingBox();
     assert.ok(Math.abs(before.y - after.y) < 1 && Math.abs(before.x + before.width - after.x - after.width) < 1);
+    await toggle.click();
+    await calendar.waitFor();
     await page.keyboard.press("Escape");
     await trigger.waitFor();
     assert.equal(await shade(), "rgb(235, 235, 235)");

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { isAlbumStep, markAlbumEntry } from "./hobby";
 import { consumeSkipVeilEnter } from "./veilBypass";
 import { prepareScene } from "./prepareScene";
 import { usePathname, useRouter } from "next/navigation";
@@ -56,7 +55,7 @@ export function Engine({ setup }: { setup?: () => void }) {
       )
         return;
       const url = new URL(a.href, location.href);
-      if (url.origin !== location.origin || isAlbumStep(location.pathname, url.pathname)) return;
+      if (url.origin !== location.origin) return;
 
       if (url.pathname === location.pathname && url.hash) {
         const target = document.querySelector<HTMLElement>(url.hash);
@@ -88,7 +87,6 @@ export function Engine({ setup }: { setup?: () => void }) {
       cancelNavEpochOnPop();
       mode.current = "pop";
       consumeSkipVeilEnter();
-      if (isAlbumStep(lastEnteredPath.current, location.pathname)) return;
       resetVeilSurface();
       cleanup();
     };
@@ -109,14 +107,9 @@ export function Engine({ setup }: { setup?: () => void }) {
     if (lastEnteredPath.current === pathname) {
       return;
     }
-    const previous = lastEnteredPath.current;
     lastEnteredPath.current = pathname;
     const pop = mode.current === "pop";
     mode.current = "idle";
-    if (isAlbumStep(previous, pathname)) {
-      if (!pop) markAlbumEntry(pathname);
-      return;
-    }
     enter({ transition: !pop, scrollTop: !pop && !location.hash });
   }, [pathname]);
 

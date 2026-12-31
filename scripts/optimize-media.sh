@@ -42,6 +42,14 @@ poster "$M/Oprec_MOTION_11_FIX.mp4"   "$OUT/motionlab/oprec-videotron.jpg" 3.6  
 poster "$M/H-7 open recruitment.MOV"  "$OUT/motionlab/h7-teaser.jpg"       22.6 1600
 poster "$M/Hari -H recruitment.mp4"   "$OUT/motionlab/hari-h-reel.jpg"     4.4  900
 
+# Mobile cards use silent streams. The screening room keeps the full reels.
+mkdir -p "$OUT/motionlab/preview"
+for reel in "$OUT/motionlab/"*.mp4; do
+  "$FF" -hide_banner -loglevel error -y -i "$reel" -an \
+    -vf 'fps=30,scale=800:800:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,format=yuv420p' \
+    -c:v libx264 -preset slow -crf 25 -movflags +faststart "$OUT/motionlab/preview/$(basename "$reel")"
+done
+
 # Portrait
 "$FF" -hide_banner -loglevel error -y -i "$V/personnal photo.jpg" -vf "scale=1200:-2:flags=lanczos" -q:v 3 "$OUT/about/rizky-herly.jpg"
 echo "portrait done"

@@ -13,7 +13,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/record",
     ...DOSSIER_SLUGS.map((s) => `/record/${s}`),
     "/about",
-    "/about/hobby",
   ];
   const paths = [
     ...enPaths,

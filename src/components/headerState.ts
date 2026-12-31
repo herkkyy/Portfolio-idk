@@ -3,7 +3,6 @@ export interface HeaderScrollInput {
   prevScrollY: number;
   prevAway: boolean;
   menuOpen: boolean;
-  topHover: boolean;
   overlayOpen: boolean;
 }
 
@@ -23,7 +22,7 @@ export function computeHeaderState(
   let headerAway = false;
   let nextAnchorY = scrollY;
 
-  if (!input.menuOpen && !input.topHover && scrollY > 88) {
+  if (!input.menuOpen && scrollY > 88) {
     const delta = scrollY - input.prevScrollY;
     if (delta > 6) {
       headerAway = true;

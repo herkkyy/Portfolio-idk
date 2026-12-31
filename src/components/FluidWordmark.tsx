@@ -1,417 +1,229 @@
 "use client";
 
-import { createRenderer } from "@/engine/graphics";
-
 import { useEffect, useRef } from "react";
+import { createRenderer } from "@/engine/graphics";
 import { nearFooter } from "./nearFooter";
-import { gsap } from "gsap";
-import { isTouch, prefersReducedMotion } from "@/engine/env";
 
-interface FluidWordmarkProps {
-  text?: string;
-  variant?: "hero" | "footer";
-  srText?: string;
-}
-
-const TRAIL_LEN = 12;
-
-const VERT = /* glsl */ `
-attribute vec2 uv;
+const vertex = /* glsl */ `
 attribute vec2 position;
+attribute vec2 uv;
 varying vec2 vUv;
 void main() {
   vUv = uv;
-  gl_Position = vec4(position, 0.0, 1.0);
+  gl_Position = vec4(position, 0., 1.);
 }
 `;
 
-const FRAG = /* glsl */ `
+// Advect the previous stroke in a small field, keeping the letter mask at display resolution.
+const advect = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
-uniform sampler2D tText;
-uniform float uTime;
-uniform vec2 uRes;
-uniform vec4 uTrail[${TRAIL_LEN}];
-uniform vec3 uInk;
-uniform vec3 uCobalt;
-uniform vec3 uVermilion;
-uniform float uOutline;
-
+uniform sampler2D field;
+uniform vec2 start;
+uniform vec2 end;
+uniform float dt;
+uniform float pressure;
+uniform float aspect;
 void main() {
-  vec2 uv = vUv;
-  float aspect = uRes.x / max(uRes.y, 1.0);
-
-  if (uOutline > 0.5) {
-    vec2 vel = vec2(0.0);
-    for (int i = 0; i < ${TRAIL_LEN}; i++) {
-      vec4 tr = uTrail[i];
-      vec2 diff = (uv - tr.xy) * vec2(aspect, 1.0);
-      float falloff = exp(-dot(diff, diff) * 8.5);
-      vel += tr.zw * falloff;
-    }
-
-    float sweepCycle = mod(uTime, 5.8);
-    if (sweepCycle < 2.5) {
-      float p = sweepCycle / 2.5;
-      vec2 sweepPos = vec2(-0.12 + p * 1.24, 0.5 + 0.16 * sin(p * 6.28318));
-      vec2 sDiff = (uv - sweepPos) * vec2(aspect, 1.0);
-      float sFall = exp(-dot(sDiff, sDiff) * 7.2) * sin(p * 3.14159);
-      vel += vec2(0.84, 0.48 * cos(p * 6.28318)) * sFall;
-    }
-
-    float speed = length(vel);
-    float angle = atan(vel.y, vel.x + 1e-5);
-    float turn = 0.5 + 0.5 * cos(angle * 2.0);
-
-    vec3 fluidCol = mix(vec3(0.31, 0.11, 0.07), uVermilion, turn * 0.72);
-    fluidCol = mix(fluidCol, uInk, smoothstep(0.48, 1.45, speed) * 0.64);
-
-    vec2 mask = texture2D(tText, clamp(uv, 0.002, 0.998)).rg;
-    float fillMask = mask.r;
-    float strokeMask = mask.g;
-
-    float fluidAlpha = smoothstep(0.025, 0.4, speed) * fillMask;
-    float rimAlpha = strokeMask * mix(0.60, 0.96, clamp(speed * 1.35, 0.0, 1.0));
-    float outAlpha = clamp(max(fluidAlpha, rimAlpha), 0.0, 1.0);
-    vec3 outCol = mix(fluidCol, uInk, strokeMask);
-
-    gl_FragColor = vec4(outCol, outAlpha);
-    return;
-  }
-
-  // S&B HeroLiquid: base electric cobalt letters + downstream velocity UV push + extruded #ff5b2e vermilion smear trail
-  vec2 vel = vec2(0.0);
-  for (int i = 0; i < ${TRAIL_LEN}; i++) {
-    vec4 tr = uTrail[i];
-    vec2 diff = (uv - tr.xy) * vec2(aspect, 1.0);
-    float falloff = exp(-dot(diff, diff) * 14.5);
-    vel += tr.zw * falloff;
-  }
-
-  // Automatic 6.0s idle sine-wave sweep across the right half of the wordmark
-  float idleCycle = mod(uTime, 6.0);
-  if (idleCycle < 2.35) {
-    float p = idleCycle / 2.35;
-    float env = sin(p * 3.14159265);
-    vec2 sweepPos = vec2(0.32 + p * 0.56, 0.50 + 0.14 * sin(p * 6.2831853));
-    vec2 sDiff = (uv - sweepPos) * vec2(aspect, 1.0);
-    float sFall = exp(-dot(sDiff, sDiff) * 12.0) * env;
-    vel += vec2(0.76, -0.44 * cos(p * 3.14159265)) * sFall;
-  }
-
-  float speed = length(vel);
-  vec2 push = clamp(vel * 0.048, vec2(-0.115), vec2(0.115));
-
-  float ink = texture2D(tText, clamp(uv - push * 0.56, 0.002, 0.998)).a;
-  float trail1 = texture2D(tText, clamp(uv - push * 1.62 + vec2(0.004, 0.005), 0.002, 0.998)).a;
-  float trail2 = texture2D(
-    tText,
-    clamp(uv - push * 2.38 + vec2(0.0, abs(push.x) * 0.24), 0.002, 0.998)
-  ).a;
-  // Subtle crisp architectural shadow edge at rest (matching S&B letter extrusion)
-  float restExtrude = texture2D(tText, clamp(uv + vec2(0.0045, 0.0065), 0.002, 0.998)).a;
-
-  float trail = max(max(trail1, trail2 * 0.9), restExtrude * 0.94);
-  float smear = clamp(trail - ink * 0.94, 0.0, 1.0);
-
-  float hotMix = clamp(speed * 0.62, 0.0, 0.86) * smoothstep(0.12, 0.95, trail1);
-  vec3 letterCol = mix(uCobalt, uVermilion, hotMix);
-
-  float outAlpha = clamp(max(ink, smear), 0.0, 1.0);
-  if (outAlpha <= 0.001) {
-    gl_FragColor = vec4(0.0);
-    return;
-  }
-
-  vec3 finalCol = mix(uVermilion, letterCol, clamp(ink / max(outAlpha, 0.001), 0.0, 1.0));
-  gl_FragColor = vec4(finalCol, outAlpha);
+  vec2 scale = vec2(aspect, 1.);
+  vec2 p = vUv * scale;
+  vec2 delta = end - start;
+  float t = clamp(dot(p - start, delta) / max(dot(delta, delta), .00001), 0., 1.);
+  vec2 r = p - start - t * delta;
+  vec2 v = texture2D(field, vUv).xy * 2. - 1.;
+  vec4 prior = texture2D(field, vUv - dt * v * .6 / scale);
+  vec2 drift = (prior.xy * 2. - 1.) * exp(-3.1 * dt);
+  float glow = max(0., prior.z * exp(-2.05 * dt) - dt * .08);
+  float saturation = prior.w;
+  float falloff = exp(-dot(r, r) * 5.4);
+  float paint = pressure * falloff;
+  vec2 dir = delta / max(.025, length(delta));
+  vec2 normal = vec2(-dir.y, dir.x);
+  float bend = dot(normal, r);
+  vec2 push = .64 * dir + .73 * vec2(r.y, -r.x) + .27 * sin(p.x * 6.) * normal;
+  drift = mix(drift, push, min(1., paint));
+  float pigment = .52 + bend * 1.38 + .26 * sin(4.3 * p.x + 3.1 * p.y + dir.y * 4.);
+  saturation = mix(saturation, clamp(pigment, 0., 1.), min(1., paint * 2.));
+  glow = min(1., glow + (1. - glow) * paint);
+  gl_FragColor = vec4(.5 + .5 * drift, glow, saturation);
 }
 `;
 
-function isWordmarkExposed(wrapEl: HTMLElement, isFooter: boolean): boolean {
-  const rect = wrapEl.getBoundingClientRect();
-  if (rect.bottom <= -60 || rect.top >= window.innerHeight + 60) return false;
-  if (!isFooter) return true;
-  const footEl = wrapEl.closest(".sticky-foot") as HTMLElement | null;
-  const sheetEl = document.querySelector<HTMLElement>(".page-sheet");
-  if (footEl && sheetEl && getComputedStyle(footEl).position === "sticky") {
-    return sheetEl.getBoundingClientRect().bottom < window.innerHeight - 6;
-  }
-  return true;
+const composite = /* glsl */ `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D field;
+uniform sampler2D letters;
+void main() {
+  vec2 mask = texture2D(letters, vUv).rg;
+  vec4 dye = texture2D(field, vUv);
+  float hue = dye.w + .15 * (dye.x - dye.y);
+  vec3 violet = vec3(.228, .119, 1.);
+  vec3 vermilion = vec3(1., .313, .151);
+  vec3 tint = mix(violet, vermilion, smoothstep(.08, .49, hue));
+  tint = mix(tint, vec3(1., .81, .73), smoothstep(.67, 1.1, hue) * .88);
+  float intensity = smoothstep(.035, .84, dye.z);
+  vec3 surface = mix(vec3(.0706), tint, intensity);
+  vec3 ink = mix(vec3(.56, .55, .53), surface, mask.r);
+  gl_FragColor = vec4(ink, max(mask.r, mask.g));
 }
+`;
 
-export function FluidWordmark({
-  text = "herky.",
-  variant = "hero",
-  srText,
-}: FluidWordmarkProps) {
+export function FluidWordmark({ text }: { text: string }) {
   const wrapRef = useRef<HTMLDivElement>(null);
-  const hostRef = useRef<HTMLDivElement>(null);
-
   useEffect(() => {
-    const wrap = wrapRef.current;
-    const host = hostRef.current;
-    if (!wrap || !host) return;
-    const isFooter = variant === "footer";
+    const wrap = wrapRef.current!;
+    const footer = wrap.closest("footer") ?? wrap;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
-    const dom = wrap.querySelector<HTMLElement>(".fluid-wordmark__dom")!;
-    const textCanvas = document.createElement("canvas");
-    const tctx = textCanvas.getContext("2d");
-    if (!tctx) return;
-
-    // Fit the ink bounds, including the descender and the final dot.
-    const fit = () => {
-      const w = wrap.clientWidth || 1;
-      const h = wrap.clientHeight || 1;
-      const family = getComputedStyle(dom).fontFamily;
-      const setFont = (size: number) => {
-        tctx.font = `800 ${size}px ${family}`;
-        tctx.letterSpacing = `${-0.055 * size}px`;
-      };
-      setFont(240);
-      const m = tctx.measureText(text);
-      const desired = 240 * w * (isFooter ? 0.984 : 0.935) /
-        Math.max(1, m.actualBoundingBoxLeft + m.actualBoundingBoxRight);
-      const limit = 240 * h * 0.91 /
-        Math.max(1, m.actualBoundingBoxAscent + m.actualBoundingBoxDescent);
-      const fs = Math.min(desired, limit * (isFooter ? 2.6 : 1.12));
-      const stretch = Math.min(1, limit / fs);
-      dom.style.fontSize = `${fs}px`;
-      dom.style.transform = `scaleY(${stretch})`;
-      wrap.dataset.fontSize = fs.toFixed(1);
-      setFont(fs);
-      return { fs, stretch, metrics: tctx.measureText(text) };
-    };
-
+    const mask = document.createElement("canvas");
+    const ctx = mask.getContext("2d");
+    if (!ctx) return;
     let disposed = false;
-    let started = false;
-    let cleanupFn: (() => void) | undefined;
-    let repaint: (() => void) | undefined;
-    let removeGate: (() => void) | null = null;
+    let teardown: (() => void) | undefined;
 
-    const mountShader = async () => {
-      if (disposed || started || prefersReducedMotion() || (!isFooter && isTouch())) return;
-      started = true;
-      try {
-        const { Renderer, Program, Mesh, Triangle, Texture, Vec2, Vec4 } =
-          await import("ogl");
-        await document.fonts.ready;
-        if (disposed || motion.matches || !wrap.isConnected || cleanupFn) return;
+    const boot = async () => {
+      const [{ Renderer, RenderTarget, Mesh, Program, Triangle, Texture, Vec2 }] =
+        await Promise.all([import("ogl"), document.fonts.ready]);
+      if (disposed || !wrap.isConnected) return;
+      const dpr = Math.min(2, devicePixelRatio, 4096 / Math.max(1, wrap.clientWidth));
+      const renderer = createRenderer(Renderer, { dpr, alpha: true, antialias: false });
+      if (!renderer) return;
+      const gl = renderer.gl;
+      const canvas = gl.canvas;
+      canvas.className = "fluid-wordmark__canvas";
+      const letters = new Texture(gl, { image: mask, generateMipmaps: false, minFilter: gl.LINEAR });
+      const geometry = new Triangle(gl);
+      const options = { vertex, depthTest: false, depthWrite: false };
+      const targets = { width: 288, height: 96, depth: false };
+      let read = new RenderTarget(gl, targets);
+      let write = new RenderTarget(gl, targets);
+      const field = { value: read.texture };
+      const start = new Vec2();
+      const end = new Vec2();
+      const uniforms = {
+        field, start: { value: start }, end: { value: end },
+        pressure: { value: 0 }, dt: { value: 0 }, aspect: { value: 1 },
+      };
+      const step = new Mesh(gl, { geometry, program: new Program(gl, {
+        ...options, fragment: advect, uniforms,
+      }) });
+      const print = new Mesh(gl, { geometry, program: new Program(gl, {
+        ...options, fragment: composite, uniforms: { field, letters: { value: letters } },
+      }) });
+      let frame = 0;
+      let last = 0;
+      let inputAt = 0;
+      let pending = false;
+      const draw = () => renderer.render({ scene: print });
+      const reset = () => {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        pending = false;
+        inputAt = 0;
+        gl.clearColor(.5, .5, 0, .5);
+        renderer.bindFramebuffer(read);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.clearColor(0, 0, 0, 0);
+        draw();
+      };
+      const resize = () => {
+        const w = wrap.clientWidth;
+        const h = wrap.clientHeight;
+        if (!w || !h) return;
+        renderer.setSize(w, h);
+        uniforms.aspect.value = w / h;
+        const samples = w < 900 ? 2 : dpr;
+        mask.width = Math.round(w * samples);
+        mask.height = Math.round(h * samples);
+        const family = getComputedStyle(wrap.firstElementChild!).fontFamily;
+        const size = mask.height;
+        ctx.font = `700 ${size}px ${family}`;
+        ctx.fontKerning = "normal";
+        ctx.letterSpacing = `${-size * .06}px`;
+        const m = ctx.measureText(text);
+        const sx = (mask.width - 6 * samples) / (m.actualBoundingBoxRight + m.actualBoundingBoxLeft);
+        const sy = mask.height * .88 / (m.actualBoundingBoxDescent + m.actualBoundingBoxAscent);
+        ctx.setTransform(sx, 0, 0, sy, samples * 3 + m.actualBoundingBoxLeft * sx,
+          .055 * mask.height + m.actualBoundingBoxAscent * sy);
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = "#0f0";
+        ctx.lineWidth = 3 * samples / Math.sqrt(sx * sy);
+        ctx.strokeText(text, 0, 0);
+        ctx.fillStyle = "#f00";
+        ctx.fillText(text, 0, 0);
+        letters.needsUpdate = true;
+        reset();
+      };
 
-        const touch = isTouch();
-        const maxDpr = touch ? 1.25 : 1.85;
-        const renderer = createRenderer(Renderer, {
-          dpr: Math.min(window.devicePixelRatio || 1, maxDpr),
-          alpha: true,
-          premultipliedAlpha: false,
-          antialias: true,
-        });
-        if (!renderer) return;
-        const gl = renderer.gl;
-        gl.canvas.className = "fluid-wordmark__canvas";
-        gl.canvas.setAttribute("aria-hidden", "true");
-        host.innerHTML = "";
-        host.appendChild(gl.canvas);
-
-        const tex = new Texture(gl, {
-          image: textCanvas,
-          generateMipmaps: false,
-          minFilter: gl.LINEAR,
-          magFilter: gl.LINEAR,
-          premultiplyAlpha: false,
-        });
-
-        const trails = Array.from(
-          { length: TRAIL_LEN },
-          () => new Vec4(-2, -2, 0, 0)
-        );
-
-        const getInkColor = (): [number, number, number] => {
-          if (isFooter) return [0.953, 0.941, 0.906];
-          const isLight = document.documentElement.dataset.theme === "light";
-          return isLight ? [0.071, 0.071, 0.071] : [0.961, 0.957, 0.945];
-        };
-
-        const getCobaltColor = (): [number, number, number] => {
-          if (isFooter) return [0.227, 0.122, 1.0];
-          const isLight = document.documentElement.dataset.theme === "light";
-          // #3a1fff on light paper (#f3f0e7), #5b47ff on dark charcoal (#141415) for WCAG AA >=3.3:1
-          return isLight ? [0.227, 0.122, 1.0] : [0.357, 0.278, 1.0];
-        };
-
-        const program = new Program(gl, {
-          vertex: VERT,
-          fragment: FRAG,
-          transparent: true,
-          depthTest: false,
-          depthWrite: false,
-          uniforms: {
-            tText: { value: tex },
-            uTime: { value: 0 },
-            uRes: { value: new Vec2(1, 1) },
-            uTrail: { value: trails },
-            uInk: { value: getInkColor() },
-            uCobalt: { value: getCobaltColor() },
-            uVermilion: { value: [1.0, 0.357, 0.18] },
-            uOutline: { value: isFooter ? 1 : 0 },
-          },
-        });
-
-        const mesh = new Mesh(gl, { geometry: new Triangle(gl), program });
-
-        const paintText = () => {
-          const w = Math.max(1, wrap.clientWidth);
-          const h = Math.max(1, wrap.clientHeight);
-          const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
-          renderer.setSize(w, h);
-          program.uniforms.uRes.value.set(w, h);
-
-          textCanvas.width = Math.round(w * dpr);
-          textCanvas.height = Math.round(h * dpr);
-          tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          tctx.clearRect(0, 0, w, h);
-
-          const { fs, stretch, metrics } = fit();
-          const x = (w + metrics.actualBoundingBoxLeft - metrics.actualBoundingBoxRight) / 2;
-          const y = (h / stretch + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
-          tctx.scale(1, stretch);
-
-          if (isFooter) {
-            tctx.save();
-            tctx.fillStyle = "#ff0000";
-            tctx.fillText(text, x, y);
-            tctx.globalCompositeOperation = "lighter";
-            tctx.lineJoin = "round";
-            tctx.strokeStyle = "#00ff00";
-            tctx.lineWidth = Math.max(1.4, fs * 0.005);
-            tctx.strokeText(text, x, y);
-            tctx.restore();
-          } else {
-            tctx.fillStyle = "#ffffff";
-            tctx.fillText(text, x, y);
-          }
-
-          tex.needsUpdate = true;
-          renderer.render({ scene: mesh });
-          wrap.classList.add("is-gl-ready");
-        };
-
-        repaint = paintText;
-        paintText();
-
-        let lastPtr = { x: 0.5, y: 0.5, active: false };
-        let head = 0;
-        const onMove = (e: PointerEvent) => {
-          const r = wrap.getBoundingClientRect();
-          if (r.width <= 0 || r.height <= 0) return;
-          const nx = (e.clientX - r.left) / r.width;
-          const ny = 1 - (e.clientY - r.top) / r.height;
-          if (nx < -0.18 || nx > 1.18 || ny < -0.3 || ny > 1.3) {
-            lastPtr.active = false;
-            return;
-          }
-          const gain = isFooter ? 13.5 : 11.5;
-          const vx = lastPtr.active ? (nx - lastPtr.x) * gain : 0.16;
-          const vy = lastPtr.active ? (ny - lastPtr.y) * gain : 0.08;
-          lastPtr = { x: nx, y: ny, active: true };
-          trails[head].set(
-            nx,
-            ny,
-            Math.max(-2.1, Math.min(2.1, vx)),
-            Math.max(-2.1, Math.min(2.1, vy))
-          );
-          head = (head + 1) % trails.length;
-        };
-
-
-        const mo = new MutationObserver(() => {
-          program.uniforms.uInk.value = getInkColor();
-          program.uniforms.uCobalt.value = getCobaltColor();
-        });
-        mo.observe(document.documentElement, {
-          attributes: true,
-          attributeFilter: ["data-theme"],
-        });
-
-        if (!touch) {
-          window.addEventListener("pointermove", onMove, { passive: true });
+      const animate = (now: number) => {
+        frame = 0;
+        if (now - inputAt > 1750 || document.hidden || motion.matches) {
+          reset();
+          return;
         }
-
-        const decay = isFooter ? 0.945 : 0.925;
-        const tick = (time: number) => {
-          if (document.hidden || !isWordmarkExposed(wrap, isFooter)) return;
-          program.uniforms.uTime.value = time;
-          for (let i = 0; i < trails.length; i++) {
-            trails[i].z *= decay;
-            trails[i].w *= decay;
-          }
-          renderer.render({ scene: mesh });
-        };
-        gsap.ticker.add(tick);
-
-        cleanupFn = () => {
-          gsap.ticker.remove(tick);
-          if (!touch) {
-            window.removeEventListener("pointermove", onMove);
-          }
-          repaint = undefined;
-          mo.disconnect();
-          wrap.classList.remove("is-gl-ready");
-          gl.canvas.remove();
-          gl.getExtension("WEBGL_lose_context")?.loseContext();
-        };
-      } catch {
-        // Static DOM wordmark stays visible if WebGL is unavailable
-      }
+        const elapsed = Math.max(.004, Math.min(.04, (now - last) / 1000));
+        last = now;
+        const speed = Math.hypot(end.x - start.x, end.y - start.y) / elapsed;
+        uniforms.pressure.value = pending ? Math.min(1.4, .48 + speed * .25) : 0;
+        uniforms.dt.value = elapsed;
+        renderer.render({ scene: step, target: write });
+        [read, write] = [write, read];
+        field.value = read.texture;
+        draw();
+        start.copy(end);
+        pending = false;
+        frame = requestAnimationFrame(animate);
+      };
+      const paint = (event: PointerEvent) => {
+        if (motion.matches) return;
+        const box = footer.getBoundingClientRect();
+        if (!box.height) return;
+        const now = performance.now();
+        const x = (event.clientX - box.left) / box.width;
+        const y = (box.bottom - event.clientY) / box.height;
+        end.set(uniforms.aspect.value * x, .22 + .52 * y);
+        if (!inputAt || now - inputAt > 140) start.copy(end);
+        pending = true;
+        inputAt = now;
+        if (!frame) {
+          last = now - 16;
+          frame = requestAnimationFrame(animate);
+        }
+      };
+      const hide = () => wrap.classList.remove("is-gl-ready");
+      const observe = new ResizeObserver(resize);
+      observe.observe(wrap);
+      wrap.appendChild(canvas);
+      resize();
+      wrap.classList.add("is-gl-ready");
+      canvas.addEventListener("webglcontextlost", hide);
+      footer.addEventListener("pointermove", paint, { passive: true });
+      footer.addEventListener("pointerdown", paint, { passive: true });
+      motion.addEventListener("change", reset);
+      teardown = () => {
+        cancelAnimationFrame(frame);
+        observe.disconnect();
+        motion.removeEventListener("change", reset);
+        footer.removeEventListener("pointermove", paint);
+        footer.removeEventListener("pointerdown", paint);
+        canvas.removeEventListener("webglcontextlost", hide);
+        hide();
+        canvas.remove();
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+      };
     };
 
-    const refresh = () => {
-      if (disposed) return;
-      if (repaint) repaint();
-      else fit();
-    };
-    const watchMotion = () => {
-      removeGate?.();
-      if (motion.matches) {
-        cleanupFn?.();
-        cleanupFn = undefined;
-        started = false;
-      } else if (isFooter) {
-        removeGate = nearFooter(mountShader, 420);
-      } else {
-        void mountShader();
-      }
-    };
-    const ro = new ResizeObserver(refresh);
-    ro.observe(wrap);
-    void document.fonts.ready.then(refresh);
-    watchMotion();
-    motion.addEventListener("change", watchMotion);
+    const cancel = nearFooter(() => { void boot(); }, 420);
     return () => {
       disposed = true;
-      ro.disconnect();
-      motion.removeEventListener("change", watchMotion);
-      removeGate?.();
-      cleanupFn?.();
+      cancel();
+      teardown?.();
     };
-  }, [text, variant]);
+  }, [text]);
 
   return (
-    <div
-      ref={wrapRef}
-      className={`fluid-wordmark fluid-wordmark--${variant}`}
-    >
-      {variant === "hero" ? (
-        <h1 className="fluid-wordmark__dom">
-          <span>{text}</span>
-          {srText ? <span className="sr-only"> · {srText}</span> : null}
-        </h1>
-      ) : (
-        <div className="fluid-wordmark__dom" aria-hidden="true">
-          {text}
-        </div>
-      )}
-      <div ref={hostRef} className="fluid-wordmark__host" aria-hidden="true" />
+    <div ref={wrapRef} className="fluid-wordmark" aria-hidden="true">
+      <div className="fluid-wordmark__dom">{text}</div>
     </div>
   );
 }

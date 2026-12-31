@@ -54,7 +54,7 @@ scenario("Work keeps the preview and both sets of controls separate in landscape
 
 scenario("MotionLab contains portrait and wide reels with touch controls onscreen", compact, async page => {
   await ready(page, "/id/motionlab");
-  await page.locator(".major-open-direct").nth(3).tap();
+  await page.locator(".major-row__trigger").nth(3).tap();
   for (const aspect of ["vertical", "wide"]) {
     if (aspect === "wide") await page.locator(".cinema-rail__item").first().tap();
     const stage = page.locator(".cinema-stage.is-" + aspect);

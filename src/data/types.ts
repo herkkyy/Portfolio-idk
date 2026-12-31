@@ -109,13 +109,6 @@ export interface MotionReel {
   reelUrl?: string;
 }
 
-export interface ProductionTool {
-  key: BrandKey;
-  name: string;
-  classification: string;
-  detail: string;
-}
-
 export interface WorkExperienceItem {
   id: string;
   role: string;
@@ -275,9 +268,6 @@ export interface SiteDictionary {
     heading: string;
     roleLine: string;
     scopeSummary: string;
-    posterRuleNote: string;
-    toolsHeading: string;
-    tools: ProductionTool[];
     reels: MotionReel[];
     playLabel: string;
     silentTag: string;
@@ -329,7 +319,6 @@ export interface SiteDictionary {
   };
   footer: {
     prompt: string;
-    copyHint: string;
     copied: string;
     backTop: string;
     colIndex: string;

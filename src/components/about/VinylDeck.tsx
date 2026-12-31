@@ -5,7 +5,7 @@ import type { Playback, Player } from "./vinylScene";
 import { waitForFirstPaint } from "@/engine/frameReady";
 import styles from "./VinylDeck.module.css";
 
-export function useVinylDeck(music: Playback, hidden: boolean) {
+export function useVinylDeck(music: Playback) {
   const [host, attach] = useState<HTMLDivElement | null>(null);
   const player = useRef<Player | null>(null);
   const current = useRef(music);
@@ -16,12 +16,12 @@ export function useVinylDeck(music: Playback, hidden: boolean) {
   useEffect(() => () => {
     player.current?.dispose();
     player.current = null;
-  }, [hidden]);
+  }, []);
 
   useLayoutEffect(() => {
-    if (!host || hidden) return;
+    if (!host) return;
     return bindDeck(host, player, current);
-  }, [host, hidden]);
+  }, [host]);
   return attach;
 }
 

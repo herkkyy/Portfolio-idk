@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { hoverPhoto, out, ready, scenario } from "./browser.mjs";
+import { out, ready, scenario } from "./browser.mjs";
 
 // Keep capture outside frame-time tests. Preserve each screencast timestamp, including stalls.
 async function record(page, name, action) {
@@ -159,19 +159,10 @@ scenario("Socials film", { height: 862 }, async (page) => {
     await page.waitForTimeout(1920);
     await page.mouse.wheel(0, 208);
     await page.waitForTimeout(1100);
-    for (const i of [0, 1, 2, 3, 4, 5, 6]) {
-      await hoverPhoto(page, i);
-      await page.waitForTimeout(550);
-    }
-    await page.mouse.down();
-    await page.mouse.up();
-    await page.locator("[data-hobby-full]").waitFor();
-    await page.waitForTimeout(950);
-    await page.keyboard.press("ArrowLeft");
-    await page.waitForTimeout(680);
-    await page.keyboard.press("Escape");
-    await page.locator("[data-hobby-full]").waitFor({ state: "detached" });
-    await page.waitForTimeout(1500);
+    await page.locator('[data-social-photo="3"]').click();
+    await page.waitForTimeout(420);
+    await page.mouse.wheel(0, 470);
+    await page.waitForTimeout(1300);
   });
 });
 

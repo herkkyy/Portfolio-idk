@@ -1,7 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { usePathname } from "next/navigation";
+import { useLayoutEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useUi } from "@/context/UiContext";
 import { getDictionary, SITE_META } from "@/data/site";
@@ -18,7 +17,7 @@ import styles from "./AboutDesk.module.css";
 type Item = "postcard" | "activity" | "vinyl";
 
 // The desk and its dialog mount separate cards. Remember the choice across client-side trips to Record.
-let lastActivity: ActivitySelection = { source: "roles", selected: 2 };
+let lastActivity: ActivitySelection = { source: "github", selected: 2 };
 
 function ObjectTrigger({ label, select }: { label: string; select: () => void }) {
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -62,14 +61,14 @@ function ObjectTrigger({ label, select }: { label: string; select: () => void })
 }
 
 export function AboutDesk({ lang }: { lang: Lang }) {
-  const album = usePathname().endsWith("/hobby");
   const { cmdkOpen } = useUi();
   const [active, setActive] = useState<Item | null>(null);
+  const [returning, setReturning] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [activity, setActivity] = useState(lastActivity);
   const desk = useRef<HTMLElement>(null);
-  const spotify = useSpotify(desk, active === "vinyl", album);
-  const attach = useVinylDeck(spotify, album);
+  const spotify = useSpotify(desk, active === "vinyl");
+  const attach = useVinylDeck(spotify);
   const sheet = useRef<HTMLDivElement>(null);
   const front = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
@@ -83,10 +82,6 @@ export function AboutDesk({ lang }: { lang: Lang }) {
     activity: id ? "Aktivitas" : "Activity",
     vinyl: id ? "Pemutar vinil" : "Record player",
   };
-  if (album && active) {
-    setActive(null);
-    setPanel(null);
-  }
 
   useLayoutEffect(() => {
     const root = desk.current!;
@@ -163,12 +158,10 @@ export function AboutDesk({ lang }: { lang: Lang }) {
     const card = front.current;
     const anchor = slot();
     if (!card || !anchor || prefersReducedMotion()) return;
-    if (exiting && flight.current?.playState === "running") {
-      flight.current.reverse();
-      if (shade.current?.playState === "running") shade.current.reverse();
-      else backdrop.current?.animate({ opacity: [1, 0] }, { duration: 300, fill: "forwards" });
-      return flight.current;
-    }
+    const from = getComputedStyle(card).transform;
+    const opacity = backdrop.current ? getComputedStyle(backdrop.current).opacity : "1";
+    flight.current?.cancel();
+    shade.current?.cancel();
     const rect = anchor.getBoundingClientRect();
     const current = card.getBoundingClientRect();
     const x = rect.left + rect.width / 2 - (current.left + current.width / 2);
@@ -176,12 +169,19 @@ export function AboutDesk({ lang }: { lang: Lang }) {
     const angle = getComputedStyle(anchor).getPropertyValue("--angle");
     const transform = `translate(${x}px, ${y}px) rotate(${angle}) scale(${rect.width / current.width}, ${rect.height / current.height})`;
     const options = {
-      duration: exiting ? 700 : 800,
+      duration: exiting ? 650 : 800,
       easing: "cubic-bezier(.16,1,.3,1)",
       fill: exiting ? "forwards" as const : "none" as const,
     };
-    shade.current = backdrop.current?.animate({ opacity: exiting ? [1, 0] : [0, 1] }, { duration: 300, easing: "ease-out", fill: options.fill }) ?? null;
-    flight.current = card.animate(exiting ? { transform } : { transform: [transform, "none"] }, options);
+    shade.current = backdrop.current?.animate({ opacity: exiting ? [opacity, "0"] : ["0", "1"] }, { duration: 300, easing: "ease-out", fill: options.fill }) ?? null;
+    flight.current = card.animate({ transform: exiting ? [from, transform] : [transform, "none"] }, options);
+    if (exiting && lastItem.current !== "vinyl") {
+      // Blend the last part of the flight into the desk's actual stacking order.
+      // The calendar sits above the postcard here, and the compact graph loses its colour.
+      const delay = 360;
+      anchor.animate({ visibility: ["hidden", "hidden"] }, { duration: delay });
+      card.animate({ opacity: [1, 0] }, { delay, duration: options.duration - delay, fill: "forwards" });
+    }
     return flight.current;
   };
   const close = () => {
@@ -200,32 +200,35 @@ export function AboutDesk({ lang }: { lang: Lang }) {
     }
     if (front.current.dataset.exiting) return;
     front.current.dataset.exiting = "true";
-    desk.current?.removeAttribute("data-focused");
     const animation = move(true);
-    if (animation) animation.onfinish = () => setActive(null);
-    else setActive(null);
+    if (!animation) return setActive(null);
+    setReturning(true);
+    animation.onfinish = () => {
+      setReturning(false);
+      setActive(null);
+    };
   };
-  const pieces: Record<Item, ReactNode> = {
-    postcard: <Postcard lang={lang} open={setPanel} />,
-    activity: <Activity lang={lang} focused={active === "activity"} selection={activity}
+  const piece = (item: Item, focused = false) => {
+    if (item === "postcard") return <Postcard lang={lang} open={setPanel} />;
+    if (item === "vinyl") return <Vinyl lang={lang} spotify={spotify} attach={attach} />;
+    return <Activity lang={lang} focused={focused} selection={activity}
       onSelect={choice => {
         lastActivity = choice;
         setActivity(choice);
-      }} />,
-    vinyl: <Vinyl lang={lang} spotify={spotify} attach={attach} />,
+      }} />;
   };
 
   return (
-    <section data-desk ref={desk} className={styles.desk} data-focused={active || undefined}
-      data-covered={album || cmdkOpen || undefined}
+    <section data-desk ref={desk} className={styles.desk} data-focused={returning ? undefined : active || undefined}
+      data-covered={cmdkOpen || undefined}
       aria-label={getDictionary(lang).aboutPage.title}>
       <h1 className="sr-only">{SITE_META.name}</h1>
       {(["postcard", "activity", "vinyl"] as const).map((item) => (
         <div key={item} data-slot={item} className={styles.slot}>
-          {active !== item && (
+          {(active !== item || (returning && item !== "vinyl")) && (
             <div data-object={item} className={styles.piece}>
-              <ObjectTrigger label={labels[item]} select={() => open(item)} />
-              <div inert>{pieces[item]}</div>
+              {active !== item && <ObjectTrigger label={labels[item]} select={() => open(item)} />}
+              <div inert>{piece(item)}</div>
             </div>
           )}
         </div>
@@ -243,9 +246,7 @@ export function AboutDesk({ lang }: { lang: Lang }) {
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               slot()?.style.removeProperty("height");
-              if (!location.pathname.endsWith("/hobby")) {
-                slot()?.querySelector<HTMLButtonElement>("[data-open-object]")?.focus({ preventScroll: true });
-              }
+              slot()?.querySelector<HTMLButtonElement>("[data-open-object]")?.focus({ preventScroll: true });
             }}
             onEscapeKeyDown={(event) => { event.preventDefault(); close(); }}
             onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
@@ -258,7 +259,7 @@ export function AboutDesk({ lang }: { lang: Lang }) {
                   event.stopPropagation();
                 }
               }}>
-              {pieces[active]}
+              {piece(active, true)}
             </div>
             <button type="button" className={styles.close} data-close-object inert={!!panel}
               onClick={close} aria-label={id ? "Tutup objek" : "Close object"}>×</button>

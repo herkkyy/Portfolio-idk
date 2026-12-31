@@ -11,7 +11,6 @@ const STATIC_EN_PATHS = new Set([
   "/motionlab",
   "/record",
   "/about",
-  "/about/hobby",
 ]);
 
 const DOSSIER_SLUG_SET = new Set<string>(DOSSIER_SLUGS);

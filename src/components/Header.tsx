@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { scrollToTarget } from "@/engine";
@@ -17,8 +17,6 @@ function detectLang(pathname: string): Lang {
 }
 
 export { swapLocalePath };
-
-const headerReleaseY = 96;
 
 // The two typefaces have different line boxes. Exchange them between the
 // outgoing and incoming strokes so a link never jumps while it's visible.
@@ -122,9 +120,20 @@ export function Header() {
   const isSamePath = scrollMeta.path === pathname;
   const scrolled = isSamePath ? scrollMeta.scrolled : false;
   const headerAway = isSamePath && !menuOpen ? scrollMeta.away : false;
-  const overlayOpen =
-    baseEn === "/about/hobby" || cmdkOpen || activeReel !== null || activeSlide !== null;
-  const showQuickDock = headerAway && !menuOpen && !overlayOpen;
+  const overlayOpen = cmdkOpen || activeReel !== null || activeSlide !== null;
+  const [visibleFooter, setVisibleFooter] = useState<string | null>(null);
+  const showQuickDock = headerAway && !menuOpen && !overlayOpen && visibleFooter !== pathname;
+
+  useEffect(() => {
+    const edge = document.querySelector("[data-sheet-edge]");
+    if (!edge) return;
+    // The footer itself can be sticky behind the sheet for the entire scroll.
+    const observer = new IntersectionObserver(([entry]) => {
+      setVisibleFooter(entry.isIntersecting ? pathname : null);
+    }, { rootMargin: "1400px 0px -260px" });
+    observer.observe(edge);
+    return () => observer.disconnect();
+  }, [pathname]);
 
   const setHoveredKey = (key: string | null) =>
     setHoveredState({ path: pathname, key });
@@ -148,17 +157,20 @@ export function Header() {
 
   const anchorYRef = useRef(0);
   const awayRef = useRef(false);
-  const topHoverRef = useRef(false);
-  const headerHoveredRef = useRef(false);
   const menuOpenRef = useRef(menuOpen);
-  const pathRef = useRef(pathname);
+
+  const revealHeader = useCallback(() => {
+    if (!awayRef.current) return;
+    awayRef.current = false;
+    anchorYRef.current = Math.max(0, window.scrollY);
+    setScrollMeta(prev => ({ ...prev, path: pathname, away: false }));
+  }, [pathname]);
 
   useEffect(() => {
     menuOpenRef.current = menuOpen;
   }, [menuOpen]);
 
   useEffect(() => {
-    pathRef.current = pathname;
     anchorYRef.current = typeof window !== "undefined" ? Math.max(0, window.scrollY) : 0;
     awayRef.current = false;
   }, [pathname]);
@@ -169,7 +181,7 @@ export function Header() {
   const isWork = baseEn === "/work" || baseEn.startsWith("/work/");
   const isMotionLab = baseEn === "/motionlab";
   const isRecord = baseEn === "/record" || baseEn.startsWith("/record/");
-  const isAbout = baseEn === "/about" || baseEn === "/about/hobby";
+  const isAbout = baseEn === "/about";
 
   const navItems = [
     {
@@ -234,15 +246,23 @@ export function Header() {
     const cover = document.querySelector<HTMLElement>("[data-portfolio-cover]");
     let coverEnd = 0;
     let pastCover = false;
+    let viewportHeight = window.innerHeight;
     const measure = () => { coverEnd = cover ? cover.offsetHeight - 74 : 0; };
     const syncScroll = () => {
       const y = Math.max(0, window.scrollY);
+      // A taller viewport can reduce scrollY while its bottom edge stays put.
+      const height = window.innerHeight;
+      const bottomHeld = height > viewportHeight && y + height >= anchorYRef.current + viewportHeight - 1;
+      viewportHeight = height;
+      if (awayRef.current && y < anchorYRef.current &&
+          (bottomHeld || y + height >= document.documentElement.scrollHeight - 1)) {
+        anchorYRef.current = y;
+      }
       const next = computeHeaderState({
         scrollY: y,
         prevScrollY: anchorYRef.current,
         prevAway: awayRef.current,
         menuOpen: menuOpenRef.current,
-        topHover: topHoverRef.current,
         overlayOpen: false,
       });
       if (cover) {
@@ -252,40 +272,29 @@ export function Header() {
       }
       anchorYRef.current = next.nextAnchorY;
       awayRef.current = next.headerAway;
-      const curPath = pathRef.current;
       setScrollMeta((prev) => {
         if (
-          prev.path === curPath &&
+          prev.path === pathname &&
           prev.scrolled === next.scrolled &&
           prev.away === next.headerAway
         ) {
           return prev;
         }
         return {
-          path: curPath,
+          path: pathname,
           scrolled: next.scrolled,
           away: next.headerAway,
         };
       });
     };
 
+    // Reveal once when the pointer crosses the edge. A parked pointer must allow scrolling down.
+    let atEdge = false;
     const onPointerMove = (e: PointerEvent) => {
       if (e.pointerType === "touch") return;
-      if (e.clientY <= 28) {
-        topHoverRef.current = true;
-        if (awayRef.current) {
-          awayRef.current = false;
-          anchorYRef.current = Math.max(0, window.scrollY);
-          const curPath = pathRef.current;
-          setScrollMeta((prev) => ({
-            ...prev,
-            path: curPath,
-            away: false,
-          }));
-        }
-      } else if (e.clientY > headerReleaseY && !headerHoveredRef.current) {
-        topHoverRef.current = false;
-      }
+      const nearTop = e.clientY <= 28;
+      if (nearTop && !atEdge && e.movementY < 0) revealHeader();
+      atEdge = nearTop;
     };
 
     measure();
@@ -300,7 +309,7 @@ export function Header() {
       window.removeEventListener("scroll", syncScroll);
       window.removeEventListener("pointermove", onPointerMove);
     };
-  }, [pathname]);
+  }, [pathname, revealHeader]);
 
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -346,35 +355,14 @@ export function Header() {
         {dict.nav.skip}
       </a>
 
+      {(!isHome || paper) && <HeaderMetrics />}
       <header
         data-cover-nav={coverNav || undefined}
         data-cover-shade={isHome && !scrolled && !menuOpen || undefined}
         className={`site-header ${scrolled ? "is-scrolled" : ""} ${headerAway ? "is-away" : ""}`}
-        onPointerEnter={(event) => {
-          if (event.pointerType === "touch") return;
-          headerHoveredRef.current = true;
-          topHoverRef.current = true;
-        }}
-        onPointerLeave={(event) => {
-          if (event.pointerType === "touch") return;
-          headerHoveredRef.current = false;
-          // Changing the typeface moves links out from under a stationary pointer.
-          topHoverRef.current = event.relatedTarget !== null && event.clientY <= headerReleaseY;
-        }}
-        onFocusCapture={() => {
-          if (awayRef.current) {
-            awayRef.current = false;
-            anchorYRef.current = Math.max(0, window.scrollY);
-            setScrollMeta((prev) => ({
-              ...prev,
-              path: pathname,
-              away: false,
-            }));
-          }
-        }}
+        onFocusCapture={revealHeader}
       >
         <div ref={row}>
-          {(!isHome || paper) && <HeaderMetrics />}
           <div className="bar-row">
             <Link
               href={prefixPath(lang, "/")}

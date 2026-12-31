@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -21,12 +21,14 @@ export function StickyFooter() {
     pathname === "/id" || pathname.startsWith("/id/") ? "id" : "en";
   const dict = getDictionary(lang);
   const { setCmdkOpen } = useUi();
-  const [copied, setCopied] = useState(false);
 
   const footer = useRef<HTMLElement>(null);
   useEffect(() => {
     const el = footer.current!;
-    const measure = () => el.toggleAttribute("data-fits", el.offsetHeight <= innerHeight);
+    const measure = () => {
+      const overflow = Math.max(0, el.offsetHeight - window.innerHeight);
+      el.style.setProperty("--footer-offset", `-${overflow}px`);
+    };
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     window.addEventListener("resize", measure);
@@ -36,16 +38,6 @@ export function StickyFooter() {
     };
   }, []);
 
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(SITE_META.email);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      window.location.href = `mailto:${SITE_META.email}`;
-    }
-  };
-
   return (
     <footer ref={footer} className="sticky-foot">
       <div className="sticky-foot__inner">
@@ -54,16 +46,9 @@ export function StickyFooter() {
             <p className="sticky-foot__prompt">
               {lang === "id" ? "HUBUNGI SAYA" : "WRITE ME"}
             </p>
-            <button
-              type="button"
-              onClick={handleCopy}
-              className="sticky-foot__email"
-            >
-              <span className="sticky-foot__email-addr">{SITE_META.email}</span>
-              <span className="sticky-foot__copy-chip" aria-live="polite">
-                {copied ? dict.footer.copied : dict.footer.copyHint}
-              </span>
-            </button>
+            <a href={`mailto:${SITE_META.email}`} className="sticky-foot__email">
+              {SITE_META.email}
+            </a>
           </div>
 
           <button
@@ -139,7 +124,7 @@ export function StickyFooter() {
         </div>
 
         <div className="sticky-foot__wordmark">
-          <FluidWordmark text={SITE_META.wordmark} variant="footer" />
+          <FluidWordmark text={SITE_META.wordmark} />
         </div>
       </div>
     </footer>

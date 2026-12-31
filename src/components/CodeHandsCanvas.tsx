@@ -401,11 +401,8 @@ export function CodeHandsCanvas() {
           const ctx = glyphCanvas.getContext("2d");
           if (!ctx) return;
           ctx.clearRect(0, 0, glyphCanvas.width, glyphCanvas.height);
-          const monoFam =
-            getComputedStyle(document.documentElement)
-              .getPropertyValue("--font-mono")
-              .trim() || "ui-monospace, Menlo, monospace";
-          ctx.font = `700 ${Math.round(cell.y * 0.92)}px ${monoFam}, ui-monospace, monospace`;
+          const monoFam = getComputedStyle(host).fontFamily;
+          ctx.font = `700 ${Math.round(cell.y * 0.88)}px ${monoFam}, ui-monospace, monospace`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillStyle = "#ffffff";
@@ -425,8 +422,8 @@ export function CodeHandsCanvas() {
           if (!width || !height) return;
           const small = width < 760;
           const nextCell = {
-            x: Math.max(4, Math.round((small ? 5.5 : 5) * pixels)),
-            y: Math.max(7, Math.round((small ? 8.8 : 8) * pixels)),
+            x: Math.round((small ? 5 : 4.5) * pixels),
+            y: Math.round(8 * pixels),
           };
           const cellChanged = nextCell.x !== cell.x || nextCell.y !== cell.y;
           cell = nextCell;
@@ -441,7 +438,7 @@ export function CodeHandsCanvas() {
           typeProgram.uniforms.grid.value.set(columns, rows);
           typeProgram.uniforms.cell.value.set(cell.x, cell.y);
 
-          const scale = Math.min(width / (small ? 3.35 : 6.05), height / 2.45);
+          const scale = Math.min(width / (small ? 3.6 : 6.05), height / 2.5);
           shapeProgram.uniforms.view.value.set(
             (columns * cell.x) / pixels / scale,
             (rows * cell.y) / pixels / scale
@@ -455,6 +452,7 @@ export function CodeHandsCanvas() {
         const state = {
           reach: 0,
           hasReached: false,
+          x: 0, y: 0,
           near: 0,
           nearTarget: 0,
           simTime: 0,
@@ -503,6 +501,7 @@ export function CodeHandsCanvas() {
         };
 
         const onPointerMove = (e: PointerEvent) => {
+          if (!state.hasReached || media.matches) return;
           const rect = gl.canvas.getBoundingClientRect();
           if (rect.width <= 0 || rect.height <= 0) return;
           if (
@@ -517,11 +516,9 @@ export function CodeHandsCanvas() {
           state.nearTarget = 1;
           const pxRatio = gl.canvas.width / rect.width;
           const pyRatio = gl.canvas.height / rect.height;
-          typeProgram.uniforms.pointer.value.set(
-            (e.clientX - rect.left) * pxRatio,
-            (rect.bottom - e.clientY) * pyRatio,
-            state.near
-          );
+          state.x = (e.clientX - rect.left) * pxRatio;
+          state.y = (rect.bottom - e.clientY) * pyRatio;
+          if (state.near < .01) typeProgram.uniforms.pointer.value.set(state.x, state.y, 0);
         };
 
         const onPointerLeave = () => {
@@ -535,18 +532,18 @@ export function CodeHandsCanvas() {
         });
         ro.observe(host);
 
-        if (!touch) {
-          window.addEventListener("pointermove", onPointerMove, {
-            passive: true,
-          });
-          document.addEventListener("mouseleave", onPointerLeave);
-        }
+        window.addEventListener("pointermove", onPointerMove, { passive: true });
+        window.addEventListener("pointerdown", onPointerMove, { passive: true });
+        window.addEventListener("pointercancel", onPointerLeave);
+        window.addEventListener("pointerup", onPointerLeave);
+        document.addEventListener("mouseleave", onPointerLeave);
 
         const tick = (time: number) => {
           if (document.hidden || (media.matches && !dirty)) return;
           const exposure = isFooterRevealed(host);
           if (exposure <= 0) {
-            if (state.hasReached && state.reach > 0.05) {
+            if (state.hasReached) {
+              gsap.killTweensOf(state);
               state.hasReached = false;
               state.reach = 0;
             }
@@ -579,7 +576,11 @@ export function CodeHandsCanvas() {
           state.near +=
             (state.nearTarget - state.near) *
             (1 - Math.pow(0.001, dt / 0.5));
-          typeProgram.uniforms.pointer.value.z = state.near;
+          const cursor = typeProgram.uniforms.pointer.value;
+          const follow = 1 - Math.exp(-22 * dt);
+          cursor.x += (state.x - cursor.x) * follow;
+          cursor.y += (state.y - cursor.y) * follow;
+          cursor.z = state.near;
           typeProgram.uniforms.roll.value = Math.floor(state.simTime * 2);
 
           updatePose(state.simTime, Math.max(state.reach, exposure * 0.85));
@@ -595,17 +596,33 @@ export function CodeHandsCanvas() {
           });
         };
 
-        gsap.ticker.add(tick);
+        // The sticky footer sits behind the page. Its moving edge tells us when to draw.
+        const edge = document.querySelector("[data-sheet-edge]");
+        const visibility = edge && new IntersectionObserver(([entry]) => {
+          if (entry.isIntersecting) {
+            dirty = true;
+            gsap.ticker.add(tick);
+          } else {
+            gsap.ticker.remove(tick);
+            gsap.killTweensOf(state);
+            state.hasReached = false;
+            state.reach = state.near = state.nearTarget = 0;
+          }
+        }, { rootMargin: "150% 0px 0px" });
+        if (visibility) visibility.observe(edge);
+        else gsap.ticker.add(tick);
         host.classList.add("is-ready");
 
         cleanupFn = () => {
+          visibility?.disconnect();
           gsap.ticker.remove(tick);
           gsap.killTweensOf(state);
           ro.disconnect();
-          if (!touch) {
-            window.removeEventListener("pointermove", onPointerMove);
-            document.removeEventListener("mouseleave", onPointerLeave);
-          }
+          window.removeEventListener("pointermove", onPointerMove);
+          window.removeEventListener("pointerdown", onPointerMove);
+          window.removeEventListener("pointercancel", onPointerLeave);
+          window.removeEventListener("pointerup", onPointerLeave);
+          document.removeEventListener("mouseleave", onPointerLeave);
           host.classList.remove("is-ready");
           gl.canvas.remove();
           gl.getExtension("WEBGL_lose_context")?.loseContext();

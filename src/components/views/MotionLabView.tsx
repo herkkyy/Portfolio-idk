@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { BrandIcon } from "@/components/BrandIcon";
+import { useScrollPreview } from "@/components/useScrollPreview";
 import { ViewportVideo } from "@/components/ViewportVideo";
 import { useUi } from "@/context/UiContext";
-import { isTouch } from "@/engine/env";
 import { getDictionary, prefixPath } from "@/data/site";
 import type { Lang } from "@/data/types";
 import styles from "./work/Work.module.css";
@@ -13,7 +12,9 @@ import styles from "./work/Work.module.css";
 export function MotionLabView({ lang }: { lang: Lang }) {
   const dict = getDictionary(lang);
   const M = dict.motionlab;
-  const { openReel, activeReel, cmdkOpen } = useUi();
+  const { openReel } = useUi();
+  const rows = useRef<HTMLDivElement>(null);
+  const visible = useScrollPreview(rows, ".major-row__screen", "(hover: none), (pointer: coarse)");
   const [activeId, setActiveId] = useState<string | null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
   useEffect(() => {
@@ -35,17 +36,16 @@ export function MotionLabView({ lang }: { lang: Lang }) {
         <header className="major-head">
           <h1 className="major-title">{M.heading}</h1>
           <p className="major-sub">{M.scopeSummary}</p>
-          <p className="major-guardrail">{M.posterRuleNote}</p>
         </header>
 
         <div
           className={`major-rows ${styles.motionLab} ${activeId ? "has-active" : ""}`}
-          onPointerLeave={() => {
-            if (!isTouch()) setActiveId(null);
-          }}
+          ref={rows}
         >
           {M.reels.map((reel, idx) => {
             const isLit = activeId === reel.id;
+            const preview = visible === idx ? `/media/motionlab/preview/${reel.id}.mp4`
+              : visible === null && isLit && previewId === reel.id ? reel.video : undefined;
             return (
               <article
                 key={reel.id}
@@ -69,14 +69,7 @@ export function MotionLabView({ lang }: { lang: Lang }) {
                   onBlur={() =>
                     setActiveId((cur) => (cur === reel.id ? null : cur))
                   }
-                  onClick={(event) => {
-                    // On touch screens, first tap highlights & plays the preview; second tap opens screening modal
-                    if (isTouch() && activeId !== reel.id) {
-                      setActiveId(reel.id);
-                      return;
-                    }
-                    openReel(M.reels, idx, event.currentTarget);
-                  }}
+                  onClick={(event) => openReel(M.reels, idx, event.currentTarget)}
                   aria-label={`${M.playLabel}: ${reel.title}`}
                 >
                   <div className="major-row__info">
@@ -108,28 +101,20 @@ export function MotionLabView({ lang }: { lang: Lang }) {
                     }`}
                   >
                     <ViewportVideo
-                      video={reel.video}
+                      video={preview}
                       poster={reel.poster}
                       alt={reel.title}
                       width={reel.aspect === "9:16" ? 720 : 1280}
                       height={reel.aspect === "9:16" ? 1280 : 720}
                       sizes="(max-width: 900px) 92vw, 48vw"
                       priority={idx === 0}
-                      paused={!isLit || previewId !== reel.id || !!activeReel || cmdkOpen}
                       className="major-row__video"
                     />
                   </div>
                 </button>
 
-                <div className="major-row__ext">
-                  <button
-                    type="button"
-                    className="major-ig-link major-open-direct"
-                    onClick={(event) => openReel(M.reels, idx, event.currentTarget)}
-                  >
-                    {M.playLabel}
-                  </button>
-                  {reel.reelUrl ? (
+                {reel.reelUrl ? (
+                  <div className="major-row__ext">
                     <a
                       href={reel.reelUrl}
                       target="_blank"
@@ -138,28 +123,12 @@ export function MotionLabView({ lang }: { lang: Lang }) {
                     >
                       {M.igLinkLabel}
                     </a>
-                  ) : null}
-                </div>
+                  </div>
+                ) : null}
               </article>
             );
           })}
         </div>
-
-        <section className="major-tools">
-          <h2 className="major-tools__head">{M.toolsHeading}</h2>
-          <div className="major-tools__grid">
-            {M.tools.map((tool) => (
-              <div key={tool.key} className="major-tool-card" data-no-pulse>
-                <div className="major-tool-card__top">
-                  <BrandIcon brand={tool.key} size={20} />
-                  <strong>{tool.name}</strong>
-                </div>
-                <span className="major-tool-card__role">{tool.classification}</span>
-                <p className="major-tool-card__detail">{tool.detail}</p>
-              </div>
-            ))}
-          </div>
-        </section>
       </div>
     </section>
   );

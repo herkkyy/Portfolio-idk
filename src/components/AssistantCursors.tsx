@@ -216,7 +216,7 @@ export function AssistantCursors() {
   const noteRef = useRef<HTMLParagraphElement>(null);
   const noteTextRef = useRef<HTMLSpanElement>(null);
 
-  const overlayOpen = pathname.endsWith("/hobby") || cmdkOpen || activeReel !== null || activeSlide !== null;
+  const overlayOpen = cmdkOpen || activeReel !== null || activeSlide !== null;
 
   useEffect(() => {
     if (prefersReducedMotion()) return;
@@ -238,7 +238,6 @@ export function AssistantCursors() {
         ? pathname.slice(3) || "/"
         : pathname;
 
-    if (basePath === "/about/hobby") return;
     const routePlan =
       CHOREOGRAPHY.find((r) => r.match(basePath)) ?? CHOREOGRAPHY[0];
 

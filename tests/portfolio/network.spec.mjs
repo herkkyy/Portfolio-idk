@@ -41,7 +41,7 @@ for (const mode of ["delayed", "corrupt"]) {
   });
 }
 
-scenario("Socials transfer at desk, fan and enlarged photo", {}, async (page, t) => {
+scenario("Socials only loads thumbnails, even after a click", {}, async (page, t) => {
   const images = async (selector) => page.locator(selector).evaluateAll(async (items) => {
     await Promise.all(items.map((img) => img.decode()));
     return performance.getEntriesByType("resource")
@@ -49,18 +49,17 @@ scenario("Socials transfer at desk, fan and enlarged photo", {}, async (page, t)
       .map(({ name, transferSize }) => ({ path: new URL(name).pathname, bytes: transferSize }));
   });
   await ready(page, "/about");
-  const desk = await images("#hobby-trigger img");
-  await page.locator("#hobby-trigger").scrollIntoViewIfNeeded();
+  const desk = await images('[data-social-photo="3"] img');
+  await page.locator('[data-social-photo="3"]').scrollIntoViewIfNeeded();
   const opened = await images("[data-social-photo] img");
-  await page.locator('[data-social-photo="4"]').press("Enter");
-  await page.locator("[data-hobby-full] img").waitFor();
-  const expanded = await images("[data-hobby-full] img");
-  const stages = { desk, fan: opened.slice(desk.length), full: expanded.slice(opened.length) };
+  await page.locator('[data-social-photo="3"]').click();
+  const clicked = await images("[data-social-photo] img");
+  const stages = { desk, fan: opened.slice(desk.length), click: clicked.slice(opened.length) };
   const bytes = Object.fromEntries(Object.entries(stages).map(([key, entries]) =>
     [key, entries.reduce((sum, entry) => sum + entry.bytes, 0)]));
   save("hobby-transfer", { stages, bytes });
   t.diagnostic(JSON.stringify(bytes));
   assert.equal(new Set(opened.map((r) => r.path)).size, 7);
   assert.ok(opened.every((r) => r.path.endsWith("-480.webp")));
-  assert.deepEqual(stages.full.map((r) => r.path), ["/media/hobby/camera-mirror-1600.webp"]);
+  assert.deepEqual(stages.click, []);
 });

@@ -34,20 +34,27 @@ for (const prefix of ["", "/id"]) {
   scenario("MotionLab playback and Cinema " + lang, options, async (page) => {
     await ready(page, prefix + "/motionlab");
     const rows = page.locator(".major-row__trigger");
-    assert.ok(await rows.count() >= 2);
+    assert.equal(await rows.count(), 4);
+    assert.equal(await page.locator(".major-tools, .major-open-direct").count(), 0);
     for (const index of [0, 1]) {
       const row = rows.nth(index);
-      if (options.touch) await row.tap();
+      if (options.touch) await row.locator(".vp-video").evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
       else await row.hover();
-      await page.waitForFunction(() => {
-        const playing = [...document.querySelectorAll(".major-row video")].filter((v) => !v.paused);
-        return playing.length === 1 && playing[0].currentTime > 0 && playing[0].closest(".is-highlighted");
-      });
+      await page.waitForFunction(({ index, touch }) => {
+        const playing = document.querySelectorAll(".major-row video");
+        const v = playing[0];
+        return playing.length === 1 && document.querySelectorAll(".major-row")[index].contains(v) &&
+          !v.paused && v.currentTime > 0 && v.muted && v.playsInline &&
+          (touch ? v.src.includes("/motionlab/preview/") : v.closest(".is-highlighted"));
+      }, { index, touch: options.touch });
       assert.equal(await page.locator(".cinema-dialog").count(), 0);
     }
-    await rows.nth(1).click();
+    if (options.touch) await rows.nth(1).tap();
+    else await rows.nth(1).click();
     await page.locator(".cinema-video").waitFor();
     await page.waitForFunction(() => !document.querySelector(".cinema-video")?.paused);
+    assert.equal(await page.locator(".major-row video").count(), 0);
+    assert.equal(await page.locator(".cinema-video").getAttribute("src"), "/media/motionlab/oprec-videotron.mp4");
     await shot(page, "cinema-" + lang);
     await page.locator(".cinema-controls .cinema-btn").first().click();
     await page.waitForFunction(() => document.querySelector(".cinema-video").paused);
@@ -55,10 +62,9 @@ for (const prefix of ["", "/id"]) {
     await page.keyboard.press("Escape");
     await page.locator(".cinema-dialog").waitFor({ state: "detached" });
     await page.waitForFunction(() => document.activeElement === document.querySelectorAll(".major-row__trigger")[1]);
-    const direct = page.locator(".major-open-direct").first();
-    await direct.click();
+    await rows.first().press("Enter");
     await page.locator(".cinema-top__actions button").click();
-    await page.waitForSelector(".major-open-direct:focus");
+    await page.waitForFunction(() => document.activeElement === document.querySelector(".major-row__trigger"));
     await fits(page);
   });
 }

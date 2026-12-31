@@ -40,7 +40,7 @@ scenario("Only the desk and shelf load their own 3D scenes", {}, async (page) =>
       if (code.includes("No graphics context")) turntable.add(response.url());
     }));
   });
-  for (const path of ["/", "/about", "/about/hobby", "/record/eisd-practicum", "/record"]) {
+  for (const path of ["/", "/about", "/record/eisd-practicum", "/record"]) {
     await ready(page, path);
     if (path === "/record") await page.locator(".is-center [data-record-emblem] canvas").waitFor();
     if (path === "/about") await page.locator("[data-renderer] canvas").waitFor();
@@ -64,13 +64,14 @@ scenario("Only the desk and shelf load their own 3D scenes", {}, async (page) =>
 
 // A 1440 × 774 display at 200% zoom has 720 × 387 CSS pixels.
 scenario("200% reflow emulation on laptop", { width: 720, height: 387, dpr: 2, reduce: true }, async (page) => {
-  for (const path of ["/", "/about", "/about/hobby", "/record", "/record/motionlab", "/motionlab", "/work"]) {
+  for (const path of ["/", "/about", "/record", "/record/motionlab", "/motionlab", "/work"]) {
     await ready(page, path);
     await fits(page);
     await shot(page, "zoom-" + (path.slice(1).replaceAll("/", "-") || "home"));
-    if (path.endsWith("/hobby")) {
-      await page.locator("[data-close-hobby]").click();
-      await page.waitForURL("/about");
+    if (path === "/about") {
+      await page.locator("#socials").scrollIntoViewIfNeeded();
+      await fits(page);
+      await shot(page, "zoom-socials");
     }
   }
 });

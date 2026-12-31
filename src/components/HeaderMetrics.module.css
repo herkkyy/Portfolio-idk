@@ -1,4 +1,8 @@
 .metrics {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 96;
+  pointer-events: none;
   display: flex;
   gap: .5rem;
   padding-inline: var(--gutter);

@@ -20,7 +20,7 @@ export function routeBadgeForPath(rawPath: string, lang: Lang): string {
   if (base === "/record" || base.startsWith("/record/")) {
     return lang === "id" ? "Jejak" : "Record";
   }
-  if (base === "/about" || base === "/about/hobby") return lang === "id" ? "Profil" : "About";
+  if (base === "/about") return lang === "id" ? "Profil" : "About";
   return "Herky";
 }
 

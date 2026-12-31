@@ -7,6 +7,8 @@ import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { isTouch, prefersReducedMotion } from "@/engine/env";
 import { usePage } from "@/engine/next";
+import { useScrollPreview } from "@/components/useScrollPreview";
+import { ViewportVideo } from "@/components/ViewportVideo";
 import { prefixPath } from "@/data/site";
 import type { SiteDictionary } from "@/data/types";
 
@@ -17,6 +19,7 @@ export function SelectedWorkBand({ dict }: { dict: SiteDictionary }) {
   const ribbonRef = useRef<SVGPathElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const mobileIndex = useScrollPreview(listRef, ".work-clean-row__mobile", "(max-width: 900px)");
   const videoRefs = useRef<Record<number, HTMLVideoElement | null>>({});
   const hoveredIdxRef = useRef<number | null>(null);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
@@ -56,13 +59,13 @@ export function SelectedWorkBand({ dict }: { dict: SiteDictionary }) {
     items.forEach((_, idx) => {
       const v = videoRefs.current[idx];
       if (!v) return;
-      if (hoveredIdx === idx) {
+      if (hoveredIdx === idx && mobileIndex === null) {
         v.play().catch(() => {});
       } else if (!v.paused) {
         v.pause();
       }
     });
-  }, [hoveredIdx, items, poolArmed]);
+  }, [hoveredIdx, items, poolArmed, mobileIndex]);
 
   const setupBrush = useCallback(() => {
     const cleanups: (() => void)[] = [];
@@ -330,8 +333,9 @@ export function SelectedWorkBand({ dict }: { dict: SiteDictionary }) {
             <span className="work-clean-row__idx">{item.index}</span>
 
             <div className="work-clean-row__mobile">
-              <Image
-                src={item.poster}
+              <ViewportVideo
+                video={mobileIndex === idx ? item.video : undefined}
+                poster={item.poster}
                 alt={item.title}
                 width={800}
                 height={450}

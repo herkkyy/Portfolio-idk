@@ -50,21 +50,6 @@ export const scroll = async (page, target, position = "center") => {
   await page.locator(target).evaluate((el, block) => el.scrollIntoView({ behavior: "instant", block }), position);
 };
 
-export async function hoverPhoto(page, index) {
-  const button = page.locator('[data-social-photo="' + index + '"]');
-  const edge = await button.evaluate((el) => {
-    const { top, left, width, height } = el.getBoundingClientRect();
-    const y = top + height / 2;
-    const exposed = [];
-    for (let x = left; x < left + width; x += 2) {
-      if (el.contains(document.elementFromPoint(x, y))) exposed.push(x);
-    }
-    return { x: exposed[Math.floor(exposed.length / 2)], y };
-  });
-  assert.ok(edge.x, "Photo " + index + " must be exposed");
-  await page.mouse.move(edge.x, edge.y);
-}
-
 let browser;
 after(async () => browser?.close());
 

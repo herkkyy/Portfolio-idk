@@ -23,6 +23,39 @@ scenario("Moving over the footer above the letters paints the wordmark", {}, asy
   assert.ok(color);
 });
 
+scenario("Footer keeps space for both hands and the whole signature", {
+  width: 1508, height: 861, dpr: 2,
+}, async page => {
+  await ready(page, "/about");
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  const hands = await page.locator(".sticky-foot__hands").boundingBox();
+  const mark = await page.locator(".fluid-wordmark").boundingBox();
+  assert.ok(Math.abs(hands.height - 313) < 5, JSON.stringify(hands));
+  assert.ok(Math.abs(mark.height - 263) < 3, JSON.stringify(mark));
+  assert.ok(Math.abs(mark.width - 1428) < 3);
+  assert.ok(Math.abs(mark.y + mark.height - 861) < 2);
+  const font = await page.locator(".fluid-wordmark__dom").evaluate(el => {
+    const style = getComputedStyle(el);
+    return [style.fontFamily, style.fontWeight];
+  });
+  assert.match(font[0], /bricolage/i);
+  assert.equal(font[1], "800");
+  await page.locator(".fluid-wordmark.is-gl-ready").waitFor();
+  const png = await page.locator(".fluid-wordmark").screenshot();
+  const edges = await page.evaluate(async data => {
+    const image = await createImageBitmap(await (await fetch(data)).blob());
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(image, 0, 0);
+    const bright = x => ctx.getImageData(x, 0, 1, image.height).data
+      .some((channel, i) => i % 4 !== 3 && channel > 80);
+    return [bright(0), bright(image.width - 1)];
+  }, "data:image/png;base64," + png.toString("base64"));
+  assert.deepEqual(edges, [false, false], "Letter outlines must fit inside the canvas");
+});
+
 scenario("Short landscape screens can reach the footer without the dock covering it", {
   width: 568, height: 320, touch: true, noGL: true,
 }, async page => {

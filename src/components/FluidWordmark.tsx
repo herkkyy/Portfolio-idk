@@ -14,38 +14,66 @@ void main() {
 }
 `;
 
-// Advect the previous stroke in a small field, keeping the letter mask at display resolution.
-const advect = /* glsl */ `
+// RG carries velocity, B pressure. Packing these values
+// together keeps the projection passes on the same two small render targets.
+const fieldShader = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
 uniform sampler2D field;
+uniform vec2 pixel;
+const float zero = 128. / 255.;
+vec4 sampleAt(vec2 offset) {
+  return texture2D(field, vUv + offset * pixel) - zero;
+}
+`;
+
+const advect = fieldShader + /* glsl */ `
 uniform vec2 start;
 uniform vec2 end;
 uniform float dt;
-uniform float pressure;
+uniform vec2 impulse;
 uniform float aspect;
 void main() {
   vec2 scale = vec2(aspect, 1.);
-  vec2 p = vUv * scale;
-  vec2 delta = end - start;
-  float t = clamp(dot(p - start, delta) / max(dot(delta, delta), .00001), 0., 1.);
-  vec2 r = p - start - t * delta;
-  vec2 v = texture2D(field, vUv).xy * 2. - 1.;
-  vec4 prior = texture2D(field, vUv - dt * v * .6 / scale);
-  vec2 drift = (prior.xy * 2. - 1.) * exp(-3.1 * dt);
-  float glow = max(0., prior.z * exp(-2.05 * dt) - dt * .08);
-  float saturation = prior.w;
-  float falloff = exp(-dot(r, r) * 5.4);
-  float paint = pressure * falloff;
-  vec2 dir = delta / max(.025, length(delta));
-  vec2 normal = vec2(-dir.y, dir.x);
-  float bend = dot(normal, r);
-  vec2 push = .64 * dir + .73 * vec2(r.y, -r.x) + .27 * sin(p.x * 6.) * normal;
-  drift = mix(drift, push, min(1., paint));
-  float pigment = .52 + bend * 1.38 + .26 * sin(4.3 * p.x + 3.1 * p.y + dir.y * 4.);
-  saturation = mix(saturation, clamp(pigment, 0., 1.), min(1., paint * 2.));
-  glow = min(1., glow + (1. - glow) * paint);
-  gl_FragColor = vec4(.5 + .5 * drift, glow, saturation);
+  vec4 local = sampleAt(vec2(0.));
+  vec2 source = vUv - local.xy * dt * 4. / scale;
+  vec2 flow = texture2D(field, source).xy - zero;
+  flow *= exp(-dt * 1.9);
+
+  vec2 travel = end - start;
+  float distance = length(travel);
+  vec2 dir = distance > .0001 ? travel / distance : vec2(1., 0.);
+  vec2 r = vUv * scale - start;
+  r -= dir * clamp(dot(r, dir), 0., distance);
+  float radius = aspect * .127;
+  float weight = max(0., 1. - length(r) / radius);
+  flow += impulse * weight * weight;
+  flow /= max(1., length(flow) * 2.1);
+  gl_FragColor = vec4(flow, local.z * .9, 0.) + zero;
+}
+`;
+
+const solve = fieldShader + /* glsl */ `
+void main() {
+  vec4 l = sampleAt(vec2(-1., 0.)), r = sampleAt(vec2(1., 0.));
+  vec4 b = sampleAt(vec2(0., -1.)), t = sampleAt(vec2(0., 1.));
+  vec4 cell = sampleAt(vec2(0.));
+  float divergence = (r.x - l.x + t.y - b.y) * .5;
+  float pressure = (l.z + r.z + t.z + b.z - divergence) * .25;
+  gl_FragColor = vec4(cell.xy, pressure, 0.) + zero;
+}
+`;
+
+const project = fieldShader + /* glsl */ `
+void main() {
+  vec4 cell = sampleAt(vec2(0.));
+  vec2 dx = vec2(1., 0.);
+  vec2 dy = dx.yx;
+  vec2 slope = vec2(sampleAt(dx).z - sampleAt(-dx).z, sampleAt(dy).z - sampleAt(-dy).z);
+  cell.xy -= .5 * slope;
+  vec2 border = min(vUv, 1. - vUv) / pixel;
+  cell.xy *= smoothstep(vec2(0.), vec2(1.8), border);
+  gl_FragColor = cell + zero;
 }
 `;
 
@@ -56,13 +84,12 @@ uniform sampler2D field;
 uniform sampler2D letters;
 void main() {
   vec2 mask = texture2D(letters, vUv).rg;
-  vec4 dye = texture2D(field, vUv);
-  float hue = dye.w + .15 * (dye.x - dye.y);
-  vec3 violet = vec3(.228, .119, 1.);
-  vec3 vermilion = vec3(1., .313, .151);
-  vec3 tint = mix(violet, vermilion, smoothstep(.08, .49, hue));
-  tint = mix(tint, vec3(1., .81, .73), smoothstep(.67, 1.1, hue) * .88);
-  float intensity = smoothstep(.035, .84, dye.z);
+  vec2 velocity = (texture2D(field, vUv).xy - 128. / 255.) * 2.;
+  float speed = length(velocity);
+  float horizontal = velocity.x * velocity.x / max(.0001, dot(velocity, velocity));
+  vec3 tint = mix(vec3(.227, .122, 1.), vec3(1., .357, .18), horizontal);
+  tint = mix(tint, vec3(.953, .941, .906), .6 * smoothstep(.38, 1.04, speed));
+  float intensity = smoothstep(.02, .19, speed);
   vec3 surface = mix(vec3(.0706), tint, intensity);
   vec3 ink = mix(vec3(.56, .55, .53), surface, mask.r);
   gl_FragColor = vec4(ink, max(mask.r, mask.g));
@@ -94,7 +121,11 @@ export function FluidWordmark({ text }: { text: string }) {
       const letters = new Texture(gl, { image: mask, generateMipmaps: false, minFilter: gl.LINEAR });
       const geometry = new Triangle(gl);
       const options = { vertex, depthTest: false, depthWrite: false };
-      const targets = { width: 288, height: 96, depth: false };
+      const targets = {
+        width: 160, height: 30, depth: false,
+        ...("RGBA16F" in gl && gl.getExtension("EXT_color_buffer_float")
+          ? { type: gl.HALF_FLOAT, internalFormat: gl.RGBA16F } : {}),
+      };
       let read = new RenderTarget(gl, targets);
       let write = new RenderTarget(gl, targets);
       const field = { value: read.texture };
@@ -102,11 +133,20 @@ export function FluidWordmark({ text }: { text: string }) {
       const end = new Vec2();
       const uniforms = {
         field, start: { value: start }, end: { value: end },
-        pressure: { value: 0 }, dt: { value: 0 }, aspect: { value: 1 },
+        pixel: { value: new Vec2(1 / targets.width, 1 / targets.height) },
+        impulse: { value: new Vec2() }, dt: { value: 0 }, aspect: { value: 1 },
       };
-      const step = new Mesh(gl, { geometry, program: new Program(gl, {
-        ...options, fragment: advect, uniforms,
+      const pass = (fragment: string) => new Mesh(gl, { geometry, program: new Program(gl, {
+        ...options, fragment, uniforms,
       }) });
+      const transport = pass(advect);
+      const pressure = pass(solve);
+      const projection = pass(project);
+      const advance = (scene: typeof transport) => {
+        renderer.render({ scene, target: write });
+        [read, write] = [write, read];
+        field.value = read.texture;
+      };
       const print = new Mesh(gl, { geometry, program: new Program(gl, {
         ...options, fragment: composite, uniforms: { field, letters: { value: letters } },
       }) });
@@ -114,13 +154,15 @@ export function FluidWordmark({ text }: { text: string }) {
       let last = 0;
       let inputAt = 0;
       let pending = false;
+      let previousY = 0;
+      let pointerY = 0;
       const draw = () => renderer.render({ scene: print });
       const reset = () => {
         cancelAnimationFrame(frame);
         frame = 0;
         pending = false;
         inputAt = 0;
-        gl.clearColor(.5, .5, 0, .5);
+        gl.clearColor(128 / 255, 128 / 255, 128 / 255, 1);
         renderer.bindFramebuffer(read);
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.clearColor(0, 0, 0, 0);
@@ -137,52 +179,110 @@ export function FluidWordmark({ text }: { text: string }) {
         mask.height = Math.round(h * samples);
         const family = getComputedStyle(wrap.firstElementChild!).fontFamily;
         const size = mask.height;
-        ctx.font = `700 ${size}px ${family}`;
-        ctx.fontKerning = "normal";
-        ctx.letterSpacing = `${-size * .06}px`;
+        ctx.font = `800 ${size}px ${family}`;
+        ctx.fontKerning = "none";
+        const tracking = "letterSpacing" in ctx ? -size * .043 : 0;
+        ctx.letterSpacing = `${tracking}px`;
         const m = ctx.measureText(text);
-        const sx = (mask.width - 6 * samples) / (m.actualBoundingBoxRight + m.actualBoundingBoxLeft);
+        // WebKit can report the advance including negative trailing tracking as the ink width.
+        const hasInkBounds = m.actualBoundingBoxRight !== m.width || m.actualBoundingBoxLeft !== 0;
+        const width = hasInkBounds ? m.actualBoundingBoxRight + m.actualBoundingBoxLeft : m.width - tracking;
+        const sx = (mask.width - 6 * samples) / width;
         const sy = mask.height * .88 / (m.actualBoundingBoxDescent + m.actualBoundingBoxAscent);
         ctx.setTransform(sx, 0, 0, sy, samples * 3 + m.actualBoundingBoxLeft * sx,
-          .055 * mask.height + m.actualBoundingBoxAscent * sy);
+          .072 * mask.height + m.actualBoundingBoxAscent * sy);
         ctx.lineJoin = "round";
         ctx.strokeStyle = "#0f0";
-        ctx.lineWidth = 3 * samples / Math.sqrt(sx * sy);
-        ctx.strokeText(text, 0, 0);
+        const stroke = (w < 760 ? 2 : 3) * samples;
+        ctx.lineWidth = stroke / sx;
+        const offset = Math.max(0, stroke / sy - ctx.lineWidth) / 2;
+        ctx.strokeText(text, 0, -offset);
+        ctx.strokeText(text, 0, offset);
         ctx.fillStyle = "#f00";
         ctx.fillText(text, 0, 0);
         letters.needsUpdate = true;
         reset();
       };
 
+      let inView = false;
+      let timer = 0;
+      let sweepStart = 0;
+      let reverse = true;
+      const scheduleSweep = (delay: number) => {
+        clearTimeout(timer);
+        if (!inView || motion.matches || document.hidden) return;
+        timer = window.setTimeout(() => {
+          sweepStart = performance.now();
+          reverse = !reverse;
+          if (!frame) frame = requestAnimationFrame(animate);
+        }, delay);
+      };
+
       const animate = (now: number) => {
         frame = 0;
-        if (now - inputAt > 1750 || document.hidden || motion.matches) {
+        if (document.hidden || motion.matches) {
+          reset();
+          return;
+        }
+        if (!pending && now - last < 14) {
+          frame = requestAnimationFrame(animate);
+          return;
+        }
+        if (sweepStart) {
+          const progress = Math.max(0, Math.min(1, (now - sweepStart) / 2200));
+          const t = .5 - .5 * Math.cos(progress * Math.PI);
+          end.set(uniforms.aspect.value * (.02 + .96 * (reverse ? 1 - t : t)),
+            .52 + .2 * Math.sin(3 * Math.PI * t));
+          if (!pending && now - inputAt > 140) start.copy(end);
+          inputAt = now;
+          pending = true;
+          if (progress === 1) {
+            sweepStart = 0;
+            scheduleSweep(4000);
+          }
+        }
+        if (now - inputAt > 1850) {
           reset();
           return;
         }
         const elapsed = Math.max(.004, Math.min(.04, (now - last) / 1000));
         last = now;
-        const speed = Math.hypot(end.x - start.x, end.y - start.y) / elapsed;
-        uniforms.pressure.value = pending ? Math.min(1.4, .48 + speed * .25) : 0;
+        const dx = end.x - start.x;
+        const dy = sweepStart ? end.y - start.y : pointerY - previousY;
+        const aspect = uniforms.aspect.value;
+        const displacement = Math.hypot(dx / aspect, dy);
+        const impulse = uniforms.impulse.value;
+        if (!pending) impulse.set(0, 0);
+        else if (displacement < .0001) impulse.set(.1, 0);
+        else {
+          const gain = Math.min(.62 / displacement, 22);
+          impulse.set(dx / aspect * gain, dy * gain);
+        }
+        previousY = pointerY;
         uniforms.dt.value = elapsed;
-        renderer.render({ scene: step, target: write });
-        [read, write] = [write, read];
-        field.value = read.texture;
+        advance(transport);
+        for (let i = 0; i < 4; i++) advance(pressure);
+        advance(projection);
         draw();
         start.copy(end);
         pending = false;
         frame = requestAnimationFrame(animate);
       };
       const paint = (event: PointerEvent) => {
-        if (motion.matches) return;
-        const box = footer.getBoundingClientRect();
+        if (motion.matches || document.hidden) return;
+        const box = wrap.getBoundingClientRect();
         if (!box.height) return;
         const now = performance.now();
-        const x = (event.clientX - box.left) / box.width;
+        const x = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width));
         const y = (box.bottom - event.clientY) / box.height;
-        end.set(uniforms.aspect.value * x, .22 + .52 * y);
-        if (!inputAt || now - inputAt > 140) start.copy(end);
+        end.set(uniforms.aspect.value * x, Math.max(.22, Math.min(.71, y)));
+        pointerY = y;
+        if (sweepStart || !inputAt || now - inputAt > 140) {
+          start.copy(end);
+          previousY = pointerY;
+        }
+        sweepStart = 0;
+        scheduleSweep(6000);
         pending = true;
         inputAt = now;
         if (!frame) {
@@ -190,6 +290,17 @@ export function FluidWordmark({ text }: { text: string }) {
           frame = requestAnimationFrame(animate);
         }
       };
+      const refresh = () => {
+        sweepStart = 0;
+        reset();
+        scheduleSweep(600);
+      };
+      const edge = document.querySelector("[data-sheet-edge]");
+      const visible = new IntersectionObserver(([entry]) => {
+        inView = entry.isIntersecting;
+        refresh();
+      }, { rootMargin: edge ? "150% 0px -25px" : "0px" });
+      visible.observe(edge ?? wrap);
       const hide = () => wrap.classList.remove("is-gl-ready");
       const observe = new ResizeObserver(resize);
       observe.observe(wrap);
@@ -199,11 +310,15 @@ export function FluidWordmark({ text }: { text: string }) {
       canvas.addEventListener("webglcontextlost", hide);
       footer.addEventListener("pointermove", paint, { passive: true });
       footer.addEventListener("pointerdown", paint, { passive: true });
-      motion.addEventListener("change", reset);
+      motion.addEventListener("change", refresh);
+      document.addEventListener("visibilitychange", refresh);
       teardown = () => {
         cancelAnimationFrame(frame);
         observe.disconnect();
-        motion.removeEventListener("change", reset);
+        visible.disconnect();
+        clearTimeout(timer);
+        motion.removeEventListener("change", refresh);
+        document.removeEventListener("visibilitychange", refresh);
         footer.removeEventListener("pointermove", paint);
         footer.removeEventListener("pointerdown", paint);
         canvas.removeEventListener("webglcontextlost", hide);

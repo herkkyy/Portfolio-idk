@@ -2266,7 +2266,7 @@ button:hover .roll-text::after {
 .sticky-foot__hands {
   position: relative;
   flex: 1;
-  min-height: 180px;
+  min-height: 250px;
   margin-inline: calc(-1 * var(--foot-inset));
   pointer-events: none;
 }
@@ -2323,13 +2323,13 @@ button:hover .roll-text::after {
 
 .sticky-foot__wordmark {
   container-type: inline-size;
-  width: min(100%, 154svh);
+  width: 100%;
   margin: 8px auto 0;
 }
 
 .fluid-wordmark {
   position: relative;
-  aspect-ratio: 3.04;
+  aspect-ratio: 5.43;
   user-select: none;
 }
 
@@ -2338,9 +2338,10 @@ button:hover .roll-text::after {
   inset: 0;
   display: grid;
   place-content: center;
-  font: 700 38cqw/0.78 Arial, Helvetica, sans-serif;
-  letter-spacing: -0.06em;
-  transform: translateY(-5%) scaleY(.9);
+  font: 800 18.4cqw/0.78 var(--f-display);
+  font-variation-settings: "opsz" 96;
+  letter-spacing: -0.045em;
+  transform: translateY(-5%) scaleX(2.1);
   color: #121212;
   -webkit-text-stroke: clamp(1px, 0.21cqw, 3px) rgb(243 240 231 / 55%);
   paint-order: stroke fill;
@@ -2390,7 +2391,7 @@ button:hover .roll-text::after {
   }
   .sticky-foot__hands {
     flex: none;
-    height: min(96vw, max(225px, 100svh - 550px));
+    height: 96vw;
     min-height: 0;
   }
   .code-hands__host,
@@ -2398,6 +2399,17 @@ button:hover .roll-text::after {
     top: -24px;
     height: calc(100% + 48px);
     mask-image: none;
+  }
+  .sticky-foot__hands-fallback {
+    width: 200%;
+    left: -50%;
+  }
+  .fluid-wordmark {
+    aspect-ratio: 3.5;
+  }
+  .fluid-wordmark__dom {
+    font-size: 28.5cqw;
+    transform: translateY(-5%) scaleX(1.35);
   }
   .sticky-foot__meta-bar {
     overflow-wrap: anywhere;

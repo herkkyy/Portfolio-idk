@@ -402,7 +402,7 @@ export function CodeHandsCanvas() {
           if (!ctx) return;
           ctx.clearRect(0, 0, glyphCanvas.width, glyphCanvas.height);
           const monoFam = getComputedStyle(host).fontFamily;
-          ctx.font = `700 ${Math.round(cell.y * 0.88)}px ${monoFam}, ui-monospace, monospace`;
+          ctx.font = `700 ${Math.round(cell.y * 0.92)}px ${monoFam}, ui-monospace, monospace`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillStyle = "#ffffff";
@@ -422,7 +422,7 @@ export function CodeHandsCanvas() {
           if (!width || !height) return;
           const small = width < 760;
           const nextCell = {
-            x: Math.round((small ? 5 : 4.5) * pixels),
+            x: Math.round(5 * pixels),
             y: Math.round(8 * pixels),
           };
           const cellChanged = nextCell.x !== cell.x || nextCell.y !== cell.y;
@@ -438,7 +438,7 @@ export function CodeHandsCanvas() {
           typeProgram.uniforms.grid.value.set(columns, rows);
           typeProgram.uniforms.cell.value.set(cell.x, cell.y);
 
-          const scale = Math.min(width / (small ? 3.6 : 6.05), height / 2.5);
+          const scale = Math.min(width / (small ? 3.3 : 6.1), height / 2.5);
           shapeProgram.uniforms.view.value.set(
             (columns * cell.x) / pixels / scale,
             (rows * cell.y) / pixels / scale
@@ -474,7 +474,7 @@ export function CodeHandsCanvas() {
               0.58 + breath(0.9, 2) * 0.02,
               0.68,
             ],
-            tip: [-0.12 - away, -0.56 + breath(0.7, 0) * 0.02],
+            tip: [-0.12 - away, -0.58 + breath(0.7, 0) * 0.02],
           });
 
           const right = handCapsules({
@@ -487,7 +487,7 @@ export function CodeHandsCanvas() {
               0.8 + breath(0.8, 5) * 0.02,
               0.9,
             ],
-            tip: [-0.12 - away, -0.4 + breath(0.6, 2) * 0.02],
+            tip: [-0.12 - away, -0.42 + breath(0.6, 2) * 0.02],
           });
 
           [left, right].forEach((hand, hIdx) => {
@@ -560,7 +560,7 @@ export function CodeHandsCanvas() {
             state.hasReached = true;
             gsap.to(state, {
               reach: 1,
-              duration: 2.1,
+              duration: 2.2,
               ease: "expo.out",
               overwrite: true,
             });
@@ -583,7 +583,7 @@ export function CodeHandsCanvas() {
           cursor.z = state.near;
           typeProgram.uniforms.roll.value = Math.floor(state.simTime * 2);
 
-          updatePose(state.simTime, Math.max(state.reach, exposure * 0.85));
+          updatePose(state.simTime, state.reach);
 
           renderer.render({
             scene: shapeMesh,
@@ -644,15 +644,27 @@ export function CodeHandsCanvas() {
     <div className="sticky-foot__hands" aria-hidden="true">
       <svg
         className="sticky-foot__hands-fallback"
-        viewBox="0 0 1200 220"
-        fill="none"
+        viewBox="0 0 1500 500"
+        preserveAspectRatio="none"
       >
+        <defs>
+          <pattern id="hand-code" width="640" height="80" patternUnits="userSpaceOnUse">
+            {Array.from({ length: 10 }, (_, i) => (
+              <text key={i} x="0" y={i * 8 + 7} fontSize="7" fontWeight="700"
+                fill={i % 4 === 0 ? "#978cff" : "#634fff"}>
+                {SOURCE_CORPUS.slice(i * 71, i * 71 + 170)}
+              </text>
+            ))}
+          </pattern>
+        </defs>
         <path
-          d="M -20 128 C 140 124, 290 116, 430 132 C 488 138, 535 144, 578 142 M 1220 118 C 1050 118, 900 114, 760 126 C 700 131, 654 134, 616 135"
-          stroke="#3a1fff"
-          strokeWidth="2.5"
-          strokeDasharray="4 6"
-          strokeLinecap="round"
+          fill="url(#hand-code)"
+          d="M-800 350 L328 49 Q449 13 511 68 L662 165 Q693 182 708 234
+             L741 325 Q750 365 717 352 L656 251 L598 211 L637 310 Q652 360 624 340
+             L564 247 L579 346 Q569 381 551 351 L506 240 Q459 177 376 203 L-800 878 Z
+             M2300 128 L1090 166 Q995 148 935 211 L839 291 L773 326 Q747 352 787 356
+             L876 323 L847 377 L855 429 Q873 464 890 432 L905 376 L934 342 L927 402
+             Q946 438 965 403 L993 348 Q1013 397 1032 348 L1085 283 L2300 399 Z"
         />
       </svg>
       <div ref={hostRef} className="code-hands__host" />
